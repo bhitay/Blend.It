@@ -7,7 +7,7 @@
 --    now change only their display name and color.
 
 alter table public.household_members
-  add column color text check (color ~ '^#[0-9A-Fa-f]{6}$');
+  add column if not exists color text check (color ~ '^#[0-9A-Fa-f]{6}$');
 
 revoke update on public.household_members from authenticated, anon;
 grant update (display_name, color) on public.household_members to authenticated;
