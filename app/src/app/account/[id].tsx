@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { PrivateText } from '@/components/PrivateText';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -21,7 +22,7 @@ import {
 import { institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney, parseAmount, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
-import { unlinkedMortgages } from '@/lib/property';
+import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useOwnerLabel } from '@/lib/session';
 
 export default function AccountDetails() {
@@ -135,6 +136,23 @@ export default function AccountDetails() {
             onPress={() => router.push({ pathname: '/property', params: { id: account.id } })}
           />
         </>
+      ) : null}
+
+      {account.kind === 'mortgage' && propertyOfMortgage(all, account.id) ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/account/[id]', params: { id: propertyOfMortgage(all, account.id)!.id } })}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <Card style={[styles.row, { paddingVertical: 14 }] as never}>
+            <Ionicons name="home" size={20} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.muted, { fontSize: 13 }]}>משכנתא על</Text>
+              <Text style={{ fontWeight: '700' }}>{propertyOfMortgage(all, account.id)!.name}</Text>
+            </View>
+            <Ionicons name="chevron-back" size={18} color={colors.muted} />
+          </Card>
+        </Pressable>
       ) : null}
 
       {account.kind === 'mortgage' && all.length > 0 && unlinkedMortgages(all).includes(account.id) ? (

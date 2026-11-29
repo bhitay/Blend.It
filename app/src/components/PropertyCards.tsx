@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/format';
 import { isAutoPropertyName, propertyMetrics, propertyName, unlinkedMortgages } from '@/lib/property';
 import { dismissPropertyPrompt, wasPrompted } from '@/lib/propertyPrompt';
 import { PrivateText } from './PrivateText';
+import { EquityBar, PropertyMortgages } from './PropertyMortgage';
 import { Button, Card, colors, Text, styles } from './ui';
 
 /**
@@ -61,14 +62,12 @@ export function PropertyCard({ property, accounts }: { property: Account; accoun
     .filter((a) => a.kind === 'mortgage')
     .map((a) => ({ id: a.id, balance: a.balance, monthlyPayment: a.details?.monthly_payment ?? null }));
   const m = propertyMetrics(property, mortgages);
-  const linkedNames = accounts.filter((a) => (d.mortgage_account_ids ?? []).includes(a.id)).map((a) => a.name);
   const investment = d.usage === 'investment';
 
   const rows: [string, string | null][] = [
     ['שימוש', investment ? 'השקעה' : 'מגורים'],
     ['כתובת', [d.street, d.city].filter(Boolean).join(', ') || null],
     ['קומה · חדרים · מ"ר', [d.floor != null ? `קומה ${d.floor}` : null, d.rooms != null ? `${d.rooms} חד׳` : null, d.size_sqm != null ? `${d.size_sqm} מ"ר` : null].filter(Boolean).join(' · ') || null],
-    ['משכנתא', linkedNames.length ? `${linkedNames.join(', ')} · ${formatMoney(-m.mortgageBalance)}` : 'לא מקושרת'],
     ['הון עצמי', m.equity != null ? formatMoney(m.equity) : null],
     ['אחוז מימון (LTV)', pct(m.ltvPct)],
     ['רכישה', d.purchase_price ? `${formatMoney(d.purchase_price)}${d.purchase_year ? ` (${d.purchase_year})` : ''}` : null],
@@ -86,6 +85,10 @@ export function PropertyCard({ property, accounts }: { property: Account; accoun
 
   return (
     <>
+      <Card style={{ gap: 12 }}>
+        <EquityBar value={m.value} mortgage={m.mortgageBalance} />
+        <PropertyMortgages property={property} accounts={accounts} />
+      </Card>
       <Card style={{ gap: 0, paddingVertical: 4 }}>
         {rows
           .filter(([, v]) => v)
