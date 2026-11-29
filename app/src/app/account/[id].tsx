@@ -3,11 +3,13 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
+import { PropertyCard } from '@/components/PropertyCards';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { Button, Card, colors, ErrorText, Field, Loading, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import {
   deleteAccount,
   fetchAccount,
+  fetchAccounts,
   fetchHistory,
   fetchTransactions,
   setArchived,
@@ -19,6 +21,7 @@ import {
 import { institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney, parseAmount, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
+import { unlinkedMortgages } from '@/lib/property';
 import { useOwnerLabel } from '@/lib/session';
 
 export default function AccountDetails() {
@@ -26,6 +29,7 @@ export default function AccountDetails() {
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [txns, setTxns] = useState<Transaction[]>([]);
+  const [all, setAll] = useState<Account[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +39,7 @@ export default function AccountDetails() {
     try {
       const [a, h, t] = await Promise.all([fetchAccount(id), fetchHistory(id), fetchTransactions(id)]);
       setAccount(a);
+      if (a && (a.kind === 'real_estate' || a.kind === 'mortgage')) setAll(await fetchAccounts(a.household_id));
       setHistory(h);
       setTxns(t);
     } catch (e) {
@@ -120,7 +125,23 @@ export default function AccountDetails() {
         ) : null}
       </Card>
 
-      {account.details ? (
+      {account.kind === 'real_estate' ? (
+        <>
+          <SectionTitle>הנכס</SectionTitle>
+          <PropertyCard property={account} accounts={all} />
+          <Button
+            title={account.details?.usage ? 'עריכת פרטי הנכס' : 'הוספת פרטי הנכס'}
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/property', params: { id: account.id } })}
+          />
+        </>
+      ) : null}
+
+      {account.kind === 'mortgage' && all.length > 0 && unlinkedMortgages(all).includes(account.id) ? (
+        <Button title="על איזו דירה המשכנתא? הוספת דירה" onPress={() => router.push({ pathname: '/property', params: { mortgageId: account.id } })} />
+      ) : null}
+
+      {account.details && account.kind !== 'real_estate' ? (
         <>
           <SectionTitle>נתונים מהדוח האחרון</SectionTitle>
           <ReportFigures account={account} />

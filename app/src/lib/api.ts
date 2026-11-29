@@ -46,6 +46,24 @@ export type AccountDetails = {
   tracks?: { name: string; balance: number | null; interest_rate_pct: number | null; indexation: string | null; end_date: string | null }[];
   highlights?: string[];
   as_of?: string;
+} & PropertyDetails;
+
+/** Real-estate accounts (kind 'real_estate'). The value itself is the account balance. */
+export type PropertyDetails = {
+  usage?: 'residence' | 'investment' | null;
+  street?: string | null;
+  city?: string | null;
+  floor?: number | null;
+  rooms?: number | null;
+  size_sqm?: number | null;
+  purchase_price?: number | null;
+  purchase_year?: number | null;
+  /** Investment: rent received per month. */
+  monthly_rent?: number | null;
+  /** Investment: building fee, arnona, insurance, maintenance per month. */
+  monthly_expenses?: number | null;
+  /** Mortgage accounts that finance this property. */
+  mortgage_account_ids?: string[];
 };
 
 export type Snapshot = { as_of: string; balance: number };

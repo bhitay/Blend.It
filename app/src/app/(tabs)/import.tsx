@@ -1,13 +1,14 @@
 import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, type Account } from '@/lib/api';
 import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
+import { unlinkedMortgages } from '@/lib/property';
 import {
   applyMapping,
   readSpreadsheet,
@@ -234,6 +235,12 @@ export default function ImportScreen() {
       const kind = REPORT_ACCOUNT_KIND[report.report_type];
       const accountId = kind ? await ensureAccount(kind, report.institution, report.account_hint) : null;
       await saveReport({ householdId: household.id, accountId, fileName, report });
+      if (kind === 'mortgage' && accountId && unlinkedMortgages(await fetchAccounts(household.id)).includes(accountId)) {
+        await reload();
+        setStep({ kind: 'done', message: 'דוח המשכנתא נשמר.' });
+        router.push({ pathname: '/property', params: { mortgageId: accountId } });
+        return;
+      }
       await reload();
       setStep({ kind: 'done', message: kind ? 'הדוח נשמר והחשבון עודכן.' : 'הדוח נשמר.' });
     } catch (e) {
