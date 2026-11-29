@@ -6,7 +6,7 @@ import InviteCard from '@/components/InviteCard';
 import JoinRequests from '@/components/JoinRequests';
 import { Button, Card, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { removeMember, setMemberColor } from '@/lib/api';
-import { colorOf, PALETTE, tint } from '@/lib/memberColors';
+import { colorOf, PALETTE, takenBy, tint } from '@/lib/memberColors';
 import { useHousehold, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -100,12 +100,14 @@ export default function Settings() {
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
                   {PALETTE.map((p) => {
                     const selected = p.hex === color;
+                    const other = takenBy(members, m.user_id).get(p.hex);
                     return (
                       <Pressable
                         key={p.hex}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={p.name}
+                        accessibilityState={{ selected, disabled: Boolean(other) }}
+                        accessibilityLabel={other ? `${p.name}, תפוס על ידי ${other.display_name}` : p.name}
+                        disabled={Boolean(other)}
                         onPress={() => pickColor(m.user_id, p.hex)}
                         style={{
                           width: 32,
@@ -119,9 +121,14 @@ export default function Settings() {
                           shadowColor: p.hex,
                           shadowOpacity: selected ? 0.6 : 0,
                           shadowRadius: 4,
+                          opacity: other ? 0.35 : 1,
                         }}
                       >
-                        {selected ? <Ionicons name="checkmark" size={18} color="#fff" /> : null}
+                        {selected ? (
+                          <Ionicons name="checkmark" size={18} color="#fff" />
+                        ) : other ? (
+                          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>{other.display_name.trim().charAt(0)}</Text>
+                        ) : null}
                       </Pressable>
                     );
                   })}
@@ -130,7 +137,7 @@ export default function Settings() {
             </View>
           );
         })}
-        <Text style={[styles.muted, { fontSize: 12 }]}>לחיצה על העיגול משנה צבע. החשבונות של כל אחד מסומנים בצבע שלו, ומשותפים בשילוב של כולם.</Text>
+        <Text style={[styles.muted, { fontSize: 12 }]}>לחיצה על העיגול משנה צבע. החשבונות של כל אחד מסומנים בצבע שלו, ומשותפים בשילוב של כולם. צבע שכבר של מישהו אחר מסומן באות של השם שלו.</Text>
         <ErrorText>{error}</ErrorText>
       </Card>
 
