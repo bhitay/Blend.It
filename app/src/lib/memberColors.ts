@@ -15,16 +15,30 @@ export const PALETTE = [
 
 type MemberLike = { user_id: string; color: string | null };
 
-/** The member's chosen color, or a default by join order (owner blue, next pink, …). */
+/**
+ * The member's chosen color, or their default: a fixed color by join order (first blue,
+ * second pink, …). A default stays put when someone else changes color; it moves to the
+ * next palette color only if someone actually chose that same color.
+ */
 export function colorOf(members: MemberLike[], userId: string): string {
-  const i = members.findIndex((m) => m.user_id === userId);
-  const chosen = i >= 0 ? members[i].color : null;
-  if (chosen) return chosen;
-  // Skip palette entries already chosen by others, so defaults don't clash.
-  const taken = new Set(members.map((m) => m.color?.toUpperCase()).filter(Boolean));
-  const free = PALETTE.filter((p) => !taken.has(p.hex));
-  const order = members.filter((m) => !m.color).findIndex((m) => m.user_id === userId);
-  return (free[Math.max(0, order) % free.length] ?? PALETTE[0]).hex;
+  return assignColors(members).get(userId) ?? PALETTE[0].hex;
+}
+
+function assignColors(members: MemberLike[]): Map<string, string> {
+  const used = new Set(members.map((m) => m.color?.toUpperCase()).filter(Boolean) as string[]);
+  const out = new Map<string, string>();
+  members.forEach((m, i) => {
+    if (m.color) return void out.set(m.user_id, m.color.toUpperCase());
+    for (let k = 0; k < PALETTE.length; k++) {
+      const hex = PALETTE[(i + k) % PALETTE.length].hex;
+      if (!used.has(hex)) {
+        used.add(hex);
+        return void out.set(m.user_id, hex);
+      }
+    }
+    out.set(m.user_id, PALETTE[i % PALETTE.length].hex);
+  });
+  return out;
 }
 
 /** Colors for an account owner: one color, or everyone's for a joint account (null owner). */
