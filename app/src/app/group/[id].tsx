@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { figuresLine } from '@/components/ReportFigures';
+import { PropertyGroupList } from '@/components/PropertyMortgage';
 import { Button, Card, colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
@@ -32,10 +33,17 @@ export default function GroupScreen() {
         <Card>
           <Text style={styles.muted}>{id === 'property' ? 'הון עצמי (שווי פחות משכנתא)' : 'סה"כ'}</Text>
           <PrivateText style={{ fontSize: 30, fontWeight: '800', color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
-          <Text style={styles.muted}>{items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`}</Text>
+          <Text style={styles.muted}>
+            {id === 'property'
+              ? [
+                  (() => { const n = items.filter((a) => a.kind === 'real_estate').length; return n === 0 ? null : n === 1 ? 'דירה אחת' : `${n} דירות`; })(),
+                  (() => { const n = items.filter((a) => a.kind === 'mortgage').length; return n === 0 ? null : n === 1 ? 'משכנתא אחת' : `${n} משכנתאות`; })(),
+                ].filter(Boolean).join(' · ')
+              : items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`}
+          </Text>
         </Card>
 
-        {items.map((a) => {
+        {id === 'property' ? <PropertyGroupList accounts={accounts} /> : items.map((a) => {
           const insights = accountInsights({ name: a.name, kind: a.kind, details: a.details }, today);
           const warnings = insights.filter((i) => i.level === 'warn').length;
           const line = figuresLine(a.details);

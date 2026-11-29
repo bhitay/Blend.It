@@ -7,7 +7,7 @@ import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import type { Account } from '@/lib/api';
 import { GROUPS, institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney } from '@/lib/format';
-import { unlinkedMortgages } from '@/lib/property';
+import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
@@ -65,7 +65,14 @@ export default function Accounts() {
                 ) : null}
               </View>
               <Text style={styles.muted}>
-                {[KINDS[a.kind].label, institutionLabel(a.institution), ownerLabel(a)].filter(Boolean).join(' · ')}
+                {[
+                  KINDS[a.kind].label,
+                  a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id) ? `על ${propertyOfMortgage(accounts, a.id)!.name}` : null,
+                  institutionLabel(a.institution),
+                  ownerLabel(a),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 2 }}>

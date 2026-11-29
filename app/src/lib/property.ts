@@ -71,3 +71,8 @@ export function propertyName(d: { street?: string | null; city?: string | null }
 export function isAutoPropertyName(name: string, d: { street?: string | null; city?: string | null }): boolean {
   return name === propertyName(d) || /^(דירה להשקעה|דירת מגורים)( – .*)?$/.test(name);
 }
+
+/** The property a mortgage is linked to, if any. */
+export function propertyOfMortgage<T extends Pick<Account, 'id' | 'kind' | 'details'>>(accounts: T[], mortgageId: string): T | null {
+  return accounts.find((a) => a.kind === 'real_estate' && (a.details?.mortgage_account_ids ?? []).includes(mortgageId)) ?? null;
+}

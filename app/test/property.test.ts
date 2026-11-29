@@ -61,3 +61,15 @@ test('old automatic names are recognised (and replaced); names the user typed ar
   assert.equal(isAutoPropertyName('דירה ברח׳ הרצל', d), true);
   assert.equal(isAutoPropertyName('הדירה של סבתא', d), false);
 });
+
+import { propertyOfMortgage } from '../src/lib/property';
+
+test('the property a mortgage belongs to', () => {
+  const accounts = [
+    { id: 'p1', kind: 'real_estate', details: { mortgage_account_ids: ['m1', 'm2'] } },
+    { id: 'm1', kind: 'mortgage', details: null },
+    { id: 'm3', kind: 'mortgage', details: null },
+  ];
+  assert.equal(propertyOfMortgage(accounts as never, 'm2')?.id, 'p1');
+  assert.equal(propertyOfMortgage(accounts as never, 'm3'), null);
+});
