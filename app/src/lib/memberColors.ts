@@ -25,10 +25,21 @@ export function colorOf(members: MemberLike[], userId: string): string {
 }
 
 function assignColors(members: MemberLike[]): Map<string, string> {
-  const used = new Set(members.map((m) => m.color?.toUpperCase()).filter(Boolean) as string[]);
+  // Chosen colors, first come first served by join order. If two members chose the same
+  // color, the later one is treated as not having chosen, and gets a default.
+  const chosen = new Map<string, string>();
+  const used = new Set<string>();
+  for (const m of members) {
+    const c = m.color?.toUpperCase();
+    if (c && !used.has(c)) {
+      chosen.set(m.user_id, c);
+      used.add(c);
+    }
+  }
   const out = new Map<string, string>();
   members.forEach((m, i) => {
-    if (m.color) return void out.set(m.user_id, m.color.toUpperCase());
+    const c = chosen.get(m.user_id);
+    if (c) return void out.set(m.user_id, c);
     for (let k = 0; k < PALETTE.length; k++) {
       const hex = PALETTE[(i + k) % PALETTE.length].hex;
       if (!used.has(hex)) {
@@ -38,6 +49,13 @@ function assignColors(members: MemberLike[]): Map<string, string> {
     }
     out.set(m.user_id, PALETTE[i % PALETTE.length].hex);
   });
+  return out;
+}
+
+/** Who else shows each color (for marking taken colors in the picker). */
+export function takenBy<M extends MemberLike>(members: M[], exceptUserId: string): Map<string, M> {
+  const out = new Map<string, M>();
+  for (const m of members) if (m.user_id !== exceptUserId) out.set(colorOf(members, m.user_id), m);
   return out;
 }
 
