@@ -8,10 +8,6 @@ import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney } from '@/lib/format';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
-<<<<<<< HEAD
-=======
-import { useHousehold } from '@/lib/session';
->>>>>>> origin/main
 import { useAccounts } from '@/lib/useAccounts';
 
 export default function Accounts() {
@@ -68,10 +64,6 @@ export default function Accounts() {
                   KINDS[a.kind].label,
                   a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id) ? `על ${propertyOfMortgage(accounts, a.id)!.name}` : null,
                   institutionLabel(a.institution),
-<<<<<<< HEAD
-=======
-                  ownerLabel(a),
->>>>>>> origin/main
                 ]
                   .filter(Boolean)
                   .join(' · ')}
