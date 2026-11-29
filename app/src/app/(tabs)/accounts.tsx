@@ -1,26 +1,18 @@
+import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Platform, Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
-import type { Account } from '@/lib/api';
 import { GROUPS, institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney } from '@/lib/format';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
-import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
 export default function Accounts() {
   const { accounts, error, refreshing, refresh } = useAccounts();
-  const { members, userId } = useHousehold();
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
-
-  const ownerLabel = (a: Account) => {
-    if (!a.owner_user_id) return 'משותף';
-    if (a.owner_user_id === userId) return 'שלי';
-    return members.find((m) => m.user_id === a.owner_user_id)?.display_name ?? '';
-  };
 
   const unlinked = unlinkedMortgages(accounts);
   const sections = GROUPS.map((g) => ({
@@ -48,6 +40,8 @@ export default function Accounts() {
               {
                 backgroundColor: pressed ? colors.primarySoft : colors.card,
                 padding: 14,
+                paddingStart: 18,
+                overflow: 'hidden',
                 borderTopWidth: index > 0 ? 1 : 0,
                 borderColor: colors.border,
                 borderTopLeftRadius: index === 0 ? 14 : 0,
@@ -57,7 +51,8 @@ export default function Accounts() {
               },
             ]}
           >
-            <View style={{ flex: 1, gap: 2 }}>
+            <OwnerStripe ownerUserId={a.owner_user_id} />
+            <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ fontWeight: '600' }}>{a.name}</Text>
                 {unlinked.includes(a.id) ? (
@@ -69,11 +64,11 @@ export default function Accounts() {
                   KINDS[a.kind].label,
                   a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id) ? `על ${propertyOfMortgage(accounts, a.id)!.name}` : null,
                   institutionLabel(a.institution),
-                  ownerLabel(a),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
+              <OwnerBadge ownerUserId={a.owner_user_id} />
             </View>
             <View style={{ alignItems: 'flex-end', gap: 2 }}>
               <PrivateText style={{ fontWeight: '700', color: a.signed_balance < 0 ? colors.negative : colors.text }}>

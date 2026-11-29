@@ -10,7 +10,7 @@ export type Household = {
   invite_expires_at: string | null;
   max_members: number;
 };
-export type Member = { user_id: string; display_name: string; role: 'owner' | 'member' };
+export type Member = { user_id: string; display_name: string; role: 'owner' | 'member'; color: string | null };
 
 export type Account = {
   id: string;
@@ -92,7 +92,7 @@ export async function fetchMembers(householdId: string): Promise<Member[]> {
   return check(
     await supabase
       .from('household_members')
-      .select('user_id, display_name, role')
+      .select('user_id, display_name, role, color')
       .eq('household_id', householdId)
       .order('joined_at'),
   ) as Member[];
@@ -107,6 +107,11 @@ export async function createInvite(householdId: string): Promise<void> {
   const res = await supabase.rpc('create_invite', { hid: householdId });
   if (res.error?.message.includes('household is full')) throw new Error('משק הבית מלא');
   check(res);
+}
+
+/** A member's color (self, or the owner for anyone). null = back to the default. */
+export async function setMemberColor(householdId: string, memberUserId: string, color: string | null): Promise<void> {
+  check(await supabase.rpc('set_member_color', { hid: householdId, member_user_id: memberUserId, new_color: color }));
 }
 
 /** Owner only: removes a member. Their access ends immediately; their accounts stay in the household. */

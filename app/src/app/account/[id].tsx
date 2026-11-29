@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
 import { PropertyCard } from '@/components/PropertyCards';
+import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { Button, Card, colors, ErrorText, Field, Loading, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import {
@@ -23,7 +24,6 @@ import { institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney, parseAmount, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
-import { useOwnerLabel } from '@/lib/session';
 
 export default function AccountDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,7 +34,6 @@ export default function AccountDetails() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ownerLabel = useOwnerLabel();
 
   const load = useCallback(async () => {
     try {
@@ -108,12 +107,12 @@ export default function AccountDetails() {
   return (
     <Screen>
       <Stack.Screen options={{ title: account.name, headerRight: () => editButton }} />
-      <Card>
-        <Text style={styles.muted}>
-          {[KINDS[account.kind].label, institutionLabel(account.institution), ownerLabel(account.owner_user_id)]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
+      <Card style={{ overflow: 'hidden', paddingStart: 22 }}>
+        <OwnerStripe ownerUserId={account.owner_user_id} width={7} />
+        <View style={[styles.row, { justifyContent: 'flex-start', flexWrap: 'wrap' }]}>
+          <Text style={styles.muted}>{[KINDS[account.kind].label, institutionLabel(account.institution)].filter(Boolean).join(' · ')}</Text>
+          <OwnerBadge ownerUserId={account.owner_user_id} />
+        </View>
         <PrivateText style={{ fontSize: 32, fontWeight: '800', color: account.signed_balance < 0 ? colors.negative : colors.text }}>
           {account.balance == null ? '—' : formatMoney(account.signed_balance, account.currency)}
         </PrivateText>
