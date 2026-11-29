@@ -5,6 +5,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
+import { unlinkedMortgages } from '@/lib/property';
 import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
 import { GROUPS, KINDS } from '@/lib/accountKinds';
 import { daysSince, formatMoney } from '@/lib/format';
@@ -16,9 +17,17 @@ export default function Overview() {
   const { accounts, error, refreshing, refresh } = useAccounts();
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
 
+  const unlinked = unlinkedMortgages(accounts);
   const byGroup = GROUPS.map((g) => {
     const items = accounts.filter((a) => KINDS[a.kind].group === g.id);
-    return { ...g, count: items.length, total: items.reduce((s, a) => s + a.signed_balance, 0) };
+    const total = items.reduce((s, a) => s + a.signed_balance, 0);
+    let subtitle = items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`;
+    if (g.id === 'property') {
+      const value = items.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
+      const debt = items.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
+      subtitle = [value ? `שווי ${formatMoney(value)}` : null, debt ? `משכנתא ${formatMoney(debt)}` : null].filter(Boolean).join(' · ') || subtitle;
+    }
+    return { ...g, count: items.length, total, subtitle, warn: g.id === 'property' && unlinked.length > 0 };
   }).filter((g) => g.count > 0);
 
   const assets = accounts.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
@@ -71,9 +80,14 @@ export default function Overview() {
                     i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
                   ]}
                 >
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '600' }}>{g.label}</Text>
-                    <Text style={styles.muted}>{g.count === 1 ? 'חשבון אחד' : `${g.count} חשבונות`}</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontWeight: '600' }}>{g.label}</Text>
+                      {g.warn ? (
+                        <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="חסרים פרטי דירה למשכנתא" />
+                      ) : null}
+                    </View>
+                    <PrivateText style={styles.muted}>{g.subtitle}</PrivateText>
                   </View>
                   <PrivateText style={{ fontWeight: '700', color: g.total < 0 ? colors.negative : colors.text }}>
                     {formatMoney(g.total)}

@@ -35,6 +35,8 @@ export function Text({ style, ...rest }: TextProps) {
 // On web each text node gets dir="auto", so a line starting with Latin letters or digits
 // ("SPOTIFY", "15/11/2026") would align left. Pin text to the right edge instead.
 const webAlign = Platform.OS === 'web' ? ({ textAlign: 'right' } as const) : null;
+// Same for inputs: numbers and Latin text would otherwise start at the left edge.
+const webInputAlign = Platform.OS === 'web' ? ({ textAlign: 'right' } as const) : null;
 
 export function Screen({
   children,
@@ -101,7 +103,7 @@ export function Field({ label, hint, ...input }: TextInputProps & { label: strin
   return (
     <View style={{ gap: 6 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput placeholderTextColor={colors.muted} style={styles.input} {...input} />
+      <TextInput placeholderTextColor={colors.muted} {...input} style={[styles.input, webInputAlign, input.style]} />
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );

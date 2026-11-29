@@ -7,6 +7,7 @@ import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import type { Account } from '@/lib/api';
 import { GROUPS, institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney } from '@/lib/format';
+import { unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
@@ -21,6 +22,7 @@ export default function Accounts() {
     return members.find((m) => m.user_id === a.owner_user_id)?.display_name ?? '';
   };
 
+  const unlinked = unlinkedMortgages(accounts);
   const sections = GROUPS.map((g) => ({
     title: g.label,
     data: accounts.filter((a) => KINDS[a.kind].group === g.id),
@@ -56,7 +58,12 @@ export default function Accounts() {
             ]}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontWeight: '600' }}>{a.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontWeight: '600' }}>{a.name}</Text>
+                {unlinked.includes(a.id) ? (
+                  <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="לא הוזנו פרטי הדירה" />
+                ) : null}
+              </View>
               <Text style={styles.muted}>
                 {[KINDS[a.kind].label, institutionLabel(a.institution), ownerLabel(a)].filter(Boolean).join(' · ')}
               </Text>

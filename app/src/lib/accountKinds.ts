@@ -26,7 +26,7 @@ export const KINDS: Record<AccountKind, KindInfo> = {
   insurance: { label: 'ביטוח / חיסכון בביטוח', group: 'longterm', liability: false },
   investment: { label: 'תיק השקעות', group: 'investments', liability: false },
   real_estate: { label: 'נדל"ן', group: 'property', liability: false },
-  mortgage: { label: 'משכנתא', group: 'debts', liability: true },
+  mortgage: { label: 'משכנתא', group: 'property', liability: true },
   loan: { label: 'הלוואה', group: 'debts', liability: true },
   other: { label: 'אחר', group: 'cash', liability: false },
 };
@@ -51,7 +51,7 @@ export const GROUPS: { id: AccountGroup; label: string }[] = [
   { id: 'cash', label: 'עו"ש וחסכונות' },
   { id: 'longterm', label: 'פנסיה, השתלמות וגמל' },
   { id: 'investments', label: 'השקעות' },
-  { id: 'property', label: 'נדל"ן' },
+  { id: 'property', label: 'נדל"ן ומשכנתאות' },
   { id: 'debts', label: 'התחייבויות' },
 ];
 
