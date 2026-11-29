@@ -8,6 +8,7 @@ import type { Account } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { figuresLine } from './ReportFigures';
 import { propertyMetrics, unlinkedMortgages } from '@/lib/property';
+import { OwnerBadge, OwnerStripe } from './Owner';
 import { PrivateText } from './PrivateText';
 import { Card, colors, Text, styles } from './ui';
 
@@ -121,7 +122,8 @@ export function PropertyGroupList({ accounts }: { accounts: Account[] }) {
         const m = propertyMetrics(p, mortgages);
         const line = figuresLine(p.details);
         return (
-          <Card key={p.id} style={{ gap: 12 }}>
+          <Card key={p.id} style={{ gap: 12, overflow: 'hidden', paddingStart: 20 }}>
+            <OwnerStripe ownerUserId={p.owner_user_id} width={6} />
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push({ pathname: '/account/[id]', params: { id: p.id } })}
@@ -131,6 +133,7 @@ export function PropertyGroupList({ accounts }: { accounts: Account[] }) {
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ fontWeight: '700', fontSize: 17 }}>{p.name}</Text>
                 {line ? <PrivateText style={[styles.muted, { fontSize: 13 }]}>{line}</PrivateText> : null}
+                <OwnerBadge ownerUserId={p.owner_user_id} />
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.muted, { fontSize: 12 }]}>שווי</Text>

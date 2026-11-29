@@ -4,13 +4,16 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { figuresLine } from '@/components/ReportFigures';
+<<<<<<< HEAD
+import { OwnerBadge, OwnerStripe } from '@/components/Owner';
+=======
+>>>>>>> origin/main
 import { PropertyGroupList } from '@/components/PropertyMortgage';
 import { Button, Card, colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
 import { unlinkedMortgages } from '@/lib/property';
-import { useOwnerLabel } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
 /** All accounts in one overview group (e.g. pension, study fund and provident), with their key figures. */
@@ -18,7 +21,6 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: AccountGroup }>();
   const group = GROUPS.find((g) => g.id === id);
   const { accounts, error, refreshing, refresh } = useAccounts();
-  const ownerLabel = useOwnerLabel();
 
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
   const items = accounts.filter((a) => KINDS[a.kind].group === id);
@@ -54,13 +56,15 @@ export default function GroupScreen() {
               onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
               style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
             >
-              <Card style={{ gap: 6 }}>
+              <Card style={{ gap: 6, overflow: 'hidden', paddingStart: 20 }}>
+                <OwnerStripe ownerUserId={a.owner_user_id} width={6} />
                 <View style={styles.row}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ fontWeight: '700', fontSize: 17 }}>{a.name}</Text>
                     <Text style={styles.muted}>
-                      {[KINDS[a.kind].label, institutionLabel(a.institution), ownerLabel(a.owner_user_id)].filter(Boolean).join(' · ')}
+                      {[KINDS[a.kind].label, institutionLabel(a.institution)].filter(Boolean).join(' · ')}
                     </Text>
+                    <OwnerBadge ownerUserId={a.owner_user_id} />
                   </View>
                   <PrivateText style={{ fontWeight: '800', fontSize: 17, color: a.signed_balance < 0 ? colors.negative : colors.text }}>
                     {a.balance == null ? '—' : formatMoney(a.signed_balance)}
