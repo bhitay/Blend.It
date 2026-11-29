@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import type { Account } from '@/lib/api';
+import { updateAccount, type Account } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import { propertyMetrics, unlinkedMortgages } from '@/lib/property';
+import { isAutoPropertyName, propertyMetrics, propertyName, unlinkedMortgages } from '@/lib/property';
 import { dismissPropertyPrompt, wasPrompted } from '@/lib/propertyPrompt';
 import { PrivateText } from './PrivateText';
 import { Button, Card, colors, Text, styles } from './ui';
@@ -14,9 +14,20 @@ import { Button, Card, colors, Text, styles } from './ui';
  * by itself once per mortgage (also for mortgages uploaded before this existed), and
  * keeps a banner until a property is linked.
  */
-export function UnlinkedMortgageBanner({ accounts }: { accounts: Account[] }) {
+export function UnlinkedMortgageBanner({ accounts, onRenamed }: { accounts: Account[]; onRenamed?: () => void }) {
   const ids = unlinkedMortgages(accounts);
   const first = ids[0];
+
+  // Properties still carrying an older automatic name get the short one ("דירה ברח׳ יואב").
+  useEffect(() => {
+    const stale = accounts.filter(
+      (a) => a.kind === 'real_estate' && a.details?.usage && isAutoPropertyName(a.name, a.details) && a.name !== propertyName(a.details),
+    );
+    if (stale.length === 0) return;
+    Promise.all(stale.map((a) => updateAccount(a.id, { name: propertyName(a.details ?? {}) })))
+      .then(() => onRenamed?.())
+      .catch(() => {});
+  }, [accounts, onRenamed]);
 
   useEffect(() => {
     if (first && !wasPrompted(first)) {

@@ -33,7 +33,7 @@ export default function Overview() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         <JoinRequests />
-        <UnlinkedMortgageBanner accounts={accounts} />
+        <UnlinkedMortgageBanner accounts={accounts} onRenamed={refresh} />
         <Card style={{ alignItems: 'stretch' }}>
           <Text style={styles.muted}>שווי נקי משפחתי</Text>
           <PrivateText

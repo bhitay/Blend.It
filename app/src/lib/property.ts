@@ -49,9 +49,25 @@ export function unlinkedMortgages(accounts: Pick<Account, 'id' | 'kind' | 'archi
   return accounts.filter((a) => a.kind === 'mortgage' && !a.archived && !linked.has(a.id)).map((a) => a.id);
 }
 
-/** "דירה – הרצל 12, תל אביב" */
-export function propertyName(d: { street?: string | null; city?: string | null; usage?: string | null }): string {
-  const place = [d.street?.trim(), d.city?.trim()].filter(Boolean).join(', ');
-  const kind = d.usage === 'investment' ? 'דירה להשקעה' : 'דירת מגורים';
-  return place ? `${kind} – ${place}` : kind;
+/** Just the street name: "רחוב יואב 15" → "יואב", "רח' הרצל 12א" → "הרצל". */
+export function streetName(street: string | null | undefined): string | null {
+  const name = (street ?? '')
+    .replace(/^\s*(רחוב|רח['׳]?)\s+/, '')
+    .replace(/\s*\d+\s*[א-ת]?\s*$/, '')
+    .replace(/\s*\d+\s*[א-ת]?\s*(?=,|$)/, '')
+    .trim();
+  return name || null;
+}
+
+/** Short property title: "דירה ברח׳ יואב", else "דירה בחיפה", else "דירה". */
+export function propertyName(d: { street?: string | null; city?: string | null }): string {
+  const street = streetName(d.street);
+  if (street) return `דירה ברח׳ ${street}`;
+  const city = d.city?.trim();
+  return city ? `דירה ב${city}` : 'דירה';
+}
+
+/** Names the app generated automatically, in this or an earlier format (safe to replace). */
+export function isAutoPropertyName(name: string, d: { street?: string | null; city?: string | null }): boolean {
+  return name === propertyName(d) || /^(דירה להשקעה|דירת מגורים)( – .*)?$/.test(name);
 }

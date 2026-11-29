@@ -6,7 +6,7 @@ import { Button, Card, Chips, colors, ErrorText, Field, Loading, Screen, Section
 import { createAccount, fetchAccount, fetchAccounts, setBalance, updateAccount, type Account, type PropertyDetails } from '@/lib/api';
 import { formatMoney, parseAmount } from '@/lib/format';
 import { dismissPropertyPrompt } from '@/lib/propertyPrompt';
-import { propertyName } from '@/lib/property';
+import { isAutoPropertyName, propertyName } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 
 const JOINT = '__joint__';
@@ -121,7 +121,7 @@ export default function PropertyScreen() {
         await setBalance(propertyId, value, false);
       }
       await updateAccount(propertyId, {
-        name: existing && existing.name !== propertyName(existing.details ?? {}) ? existing.name : name,
+        name: existing && !isAutoPropertyName(existing.name, existing.details ?? {}) ? existing.name : name,
         owner_user_id: owner === JOINT ? null : owner,
         details: { ...(existing?.details ?? {}), ...details },
       });

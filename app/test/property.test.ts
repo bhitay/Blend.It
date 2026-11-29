@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { propertyMetrics, propertyName, unlinkedMortgages } from '../src/lib/property';
+import { isAutoPropertyName, propertyMetrics, propertyName, streetName, unlinkedMortgages } from '../src/lib/property';
 
 test('residence: equity, LTV and appreciation from the linked mortgage', () => {
   const m = propertyMetrics(
@@ -44,7 +44,20 @@ test('mortgages without a property are found; archived ones are ignored', () => 
   assert.deepEqual(unlinkedMortgages(accounts as never), ['m2']);
 });
 
-test('property names', () => {
-  assert.equal(propertyName({ street: 'הרצל 12', city: 'תל אביב', usage: 'investment' }), 'דירה להשקעה – הרצל 12, תל אביב');
-  assert.equal(propertyName({ usage: 'residence' }), 'דירת מגורים');
+test('property names: just the street name', () => {
+  assert.equal(propertyName({ street: 'רחוב יואב 15', city: 'חיפה' }), 'דירה ברח׳ יואב');
+  assert.equal(propertyName({ street: 'יואב 15', city: 'חיפה' }), 'דירה ברח׳ יואב');
+  assert.equal(propertyName({ street: "רח' הרצל 12א" }), 'דירה ברח׳ הרצל');
+  assert.equal(propertyName({ street: 'שדרות בן גוריון 3' }), 'דירה ברח׳ שדרות בן גוריון');
+  assert.equal(propertyName({ street: '', city: 'חיפה' }), 'דירה בחיפה');
+  assert.equal(propertyName({}), 'דירה');
+  assert.equal(streetName('15'), null);
+});
+
+test('old automatic names are recognised (and replaced); names the user typed are kept', () => {
+  const d = { street: 'הרצל 12', city: 'חיפה' };
+  assert.equal(isAutoPropertyName('דירה להשקעה – הרצל 12, חיפה', d), true);
+  assert.equal(isAutoPropertyName('דירת מגורים', d), true);
+  assert.equal(isAutoPropertyName('דירה ברח׳ הרצל', d), true);
+  assert.equal(isAutoPropertyName('הדירה של סבתא', d), false);
 });
