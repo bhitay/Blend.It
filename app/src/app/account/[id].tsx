@@ -24,6 +24,10 @@ import { institutionLabel, KINDS } from '@/lib/accountKinds';
 import { formatDate, formatMoney, parseAmount, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
+<<<<<<< HEAD
+=======
+import { useOwnerLabel } from '@/lib/session';
+>>>>>>> origin/main
 
 export default function AccountDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();

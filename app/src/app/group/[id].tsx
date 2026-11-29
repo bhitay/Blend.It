@@ -4,7 +4,10 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { figuresLine } from '@/components/ReportFigures';
+<<<<<<< HEAD
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
+=======
+>>>>>>> origin/main
 import { PropertyGroupList } from '@/components/PropertyMortgage';
 import { Button, Card, colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
