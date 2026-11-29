@@ -8,6 +8,7 @@ import { Button, Card, colors, ErrorText, Loading, Text, styles } from '@/compon
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
+import { unlinkedMortgages } from '@/lib/property';
 import { useOwnerLabel } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
@@ -22,13 +23,14 @@ export default function GroupScreen() {
   const items = accounts.filter((a) => KINDS[a.kind].group === id);
   const total = items.reduce((s, a) => s + a.signed_balance, 0);
   const today = todayISO();
+  const unlinked = unlinkedMortgages(accounts);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <Stack.Screen options={{ title: group?.label ?? '' }} />
       <ScrollView contentContainerStyle={styles.screenContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <Card>
-          <Text style={styles.muted}>סה"כ</Text>
+          <Text style={styles.muted}>{id === 'property' ? 'הון עצמי (שווי פחות משכנתא)' : 'סה"כ'}</Text>
           <PrivateText style={{ fontSize: 30, fontWeight: '800', color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
           <Text style={styles.muted}>{items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`}</Text>
         </Card>
@@ -58,6 +60,16 @@ export default function GroupScreen() {
                   <Ionicons name="chevron-back" size={18} color={colors.muted} />
                 </View>
                 {line ? <PrivateText style={{ fontSize: 14 }}>{line}</PrivateText> : null}
+                {unlinked.includes(a.id) ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/property', params: { mortgageId: a.id } })}
+                    style={[styles.row, { justifyContent: 'flex-start', gap: 6 }]}
+                  >
+                    <Ionicons name="warning" size={16} color={colors.warning} />
+                    <Text style={{ color: colors.warning, fontSize: 14, fontWeight: '600' }}>לא הוזנו פרטי הדירה · הוספה</Text>
+                  </Pressable>
+                ) : null}
                 <View style={styles.row}>
                   <Text style={[styles.muted, { fontSize: 12 }]}>
                     {a.balance_as_of ? `עודכן ${formatDate(a.balance_as_of)}` : 'אין יתרה'}
