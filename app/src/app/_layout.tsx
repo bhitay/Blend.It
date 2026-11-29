@@ -62,6 +62,7 @@ function RootNavigator() {
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
         <Stack.Screen name="mfa-setup" options={{ title: 'אימות דו-שלבי', presentation: 'modal' }} />
         <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
+        <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
         <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>

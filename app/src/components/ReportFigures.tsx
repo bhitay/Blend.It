@@ -10,6 +10,10 @@ const pct = (n: number | null | undefined) => (n == null ? null : `${n}%`);
 /** One-line summary for lists: "תשואה 12 ח׳ 9.1% · דמי ניהול 0.55%". */
 export function figuresLine(d: AccountDetails | null): string | null {
   if (!d) return null;
+  if (d.usage) {
+    const parts = [d.usage === 'investment' ? 'השקעה' : 'מגורים', d.city ?? null, d.monthly_rent != null ? `שכירות ${formatMoney(d.monthly_rent)}` : null];
+    return parts.filter(Boolean).join(' · ');
+  }
   const parts = [
     d.return_12m_pct != null ? `תשואה 12 ח׳ ${d.return_12m_pct}%` : d.return_ytd_pct != null ? `תשואה מתחילת השנה ${d.return_ytd_pct}%` : null,
     d.fee_balance_pct != null ? `דמי ניהול ${d.fee_balance_pct}%` : null,

@@ -58,6 +58,10 @@ export default function NewAccount() {
         }}
       />
 
+      {kind === 'real_estate' ? (
+        <Button title="הוספת דירה עם כל הפרטים (שווי, כתובת, שכירות, משכנתא)" onPress={() => router.replace('/property')} />
+      ) : null}
+
       <SectionTitle>גוף מנהל</SectionTitle>
       <Chips
         options={[...institutions.map((i) => ({ id: i.id, label: i.label })), { id: OTHER, label: 'אחר' }]}
