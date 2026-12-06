@@ -5,53 +5,8 @@ import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type Parsed
 // Same origin on web (Vercel serves the app and /api). A native build sets EXPO_PUBLIC_API_URL.
 const API_BASE = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
 
-export type DocumentReport = {
-  report_type:
-    | 'pension' | 'study_fund' | 'provident' | 'managers_insurance' | 'mortgage' | 'loan'
-    | 'investments' | 'insurance' | 'payslip' | 'bank_statement' | 'other';
-  institution: string | null;
-  product_name: string | null;
-  owner_name: string | null;
-  account_hint: string | null;
-  as_of: string | null;
-  balance: number | null;
-  monthly_deposit: number | null;
-  return_ytd_pct: number | null;
-  return_12m_pct: number | null;
-  fee_balance_pct: number | null;
-  fee_deposit_pct: number | null;
-  fund_avg_fee_balance_pct: number | null;
-  liquidity_date: string | null;
-  monthly_payment: number | null;
-  end_date: string | null;
-  tracks: { name: string; balance: number | null; interest_rate_pct: number | null; indexation: string | null; end_date: string | null }[];
-  highlights: string[];
-};
-
-export const REPORT_LABELS: Record<DocumentReport['report_type'], string> = {
-  pension: 'קרן פנסיה',
-  study_fund: 'קרן השתלמות',
-  provident: 'קופת גמל',
-  managers_insurance: 'ביטוח מנהלים',
-  mortgage: 'משכנתא',
-  loan: 'הלוואה',
-  investments: 'תיק השקעות',
-  insurance: 'ביטוח',
-  payslip: 'תלוש שכר',
-  bank_statement: 'דוח בנק',
-  other: 'מסמך אחר',
-};
-
-/** Report types that represent an account with a balance. */
-export const REPORT_ACCOUNT_KIND: Partial<Record<DocumentReport['report_type'], AccountKind>> = {
-  pension: 'pension',
-  study_fund: 'study_fund',
-  provident: 'provident',
-  managers_insurance: 'insurance',
-  mortgage: 'mortgage',
-  loan: 'loan',
-  investments: 'investment',
-};
+export { REPORT_ACCOUNT_KIND, REPORT_LABELS, type DocumentReport } from './reportPlan';
+import type { DocumentReport } from './reportPlan';
 
 async function analyze<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession();
@@ -82,8 +37,11 @@ export async function analyzeTable(fileName: string, rows: string[][]): Promise<
   };
 }
 
-export const analyzeDocument = (fileName: string, pdfBase64: string) =>
-  analyze<DocumentReport>({ task: 'document', fileName, pdfBase64 });
+/** The products in a PDF report. `expected` is the product heading it was uploaded from (a hint). */
+export async function analyzeDocument(fileName: string, pdfBase64: string, expected?: AccountKind | null): Promise<DocumentReport[]> {
+  const res = await analyze<{ products: DocumentReport[] }>({ task: 'document', fileName, pdfBase64, expected: expected ?? undefined });
+  return res.products ?? [];
+}
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);

@@ -51,13 +51,14 @@ export const tableSchema = {
   additionalProperties: false,
 } as const;
 
-export const documentSchema = {
+/** One product in a report (a report can hold several, e.g. pension and study fund). */
+export const productSchema = {
   type: 'object',
   properties: {
     report_type: {
       type: 'string',
       enum: [
-        'pension', 'study_fund', 'provident', 'managers_insurance', 'mortgage', 'loan',
+        'pension', 'study_fund', 'provident', 'investment_provident', 'managers_insurance', 'child_savings', 'mortgage', 'loan',
         'investments', 'insurance', 'payslip', 'bank_statement', 'other',
       ],
     },
@@ -109,6 +110,19 @@ export const documentSchema = {
     'return_ytd_pct', 'return_12m_pct', 'fee_balance_pct', 'fee_deposit_pct', 'fund_avg_fee_balance_pct', 'liquidity_date', 'monthly_payment',
     'end_date', 'tracks', 'highlights',
   ],
+  additionalProperties: false,
+} as const;
+
+export const documentSchema = {
+  type: 'object',
+  properties: {
+    products: {
+      type: 'array',
+      description: 'one entry per separate product / account in the report (most reports have exactly one)',
+      items: productSchema,
+    },
+  },
+  required: ['products'],
   additionalProperties: false,
 } as const;
 

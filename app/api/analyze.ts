@@ -29,7 +29,10 @@ the date format, and the sign convention for amounts. For credit cards, use the 
 and the original amount/currency columns for foreign transactions.`;
 
 const DOCUMENT_PROMPT = `This is a financial report the user downloaded (e.g. a quarterly pension / study-fund report, a mortgage balance statement,
-a loan statement or a payslip). Extract the figures. Percentages as numbers (0.22 means 0.22%). Amounts in ILS.
+a loan statement or a payslip). Extract the figures. If the report covers several separate products or accounts (e.g. a pension fund
+and a study fund from the same company, or two policies), return one entry per product; otherwise return exactly one entry.
+report_type: provident = קופת גמל (תגמולים / פיצויים), investment_provident = קופת גמל להשקעה, child_savings = חיסכון לכל ילד,
+managers_insurance = ביטוח מנהלים, insurance = פוליסת חיסכון or other insurance product. Percentages as numbers (0.22 means 0.22%). Amounts in ILS.
 Privacy: the app stores what you return. Do not copy personal details into any text field — no names of people, employers or
 agents, no ID / account / policy / phone numbers, no addresses, no salary amounts. Only owner_name and account_hint may hold the
 holder's name and the last 4 digits of the account.`;
@@ -45,7 +48,7 @@ Return one item per input merchant, with the merchant string copied exactly.`;
 
 type Body =
   | { task: 'table'; fileName: string; rows: string[][] }
-  | { task: 'document'; fileName: string; pdfBase64: string }
+  | { task: 'document'; fileName: string; pdfBase64: string; expected?: string }
   | { task: 'categorize'; merchants: { name: string; source: string }[] };
 
 function json(status: number, body: unknown): Response {
@@ -98,6 +101,28 @@ async function ask<T>(
   return emptyStringsToNull(response.parsed_output) as T;
 }
 
+/**
+ * The user uploaded this from a specific product's heading. A hint only: the report decides,
+ * and the app asks the user about anything that doesn't match.
+ */
+function expectedLine(expected: string | undefined): string {
+  const label = expected && EXPECTED_LABELS[expected];
+  return label ? `\nThe user uploaded this as a ${label} report. Still classify each product by what the report actually shows.` : '';
+}
+
+const EXPECTED_LABELS: Record<string, string> = {
+  pension: 'pension fund (קרן פנסיה)',
+  managers_insurance: 'managers insurance (ביטוח מנהלים)',
+  insurance: 'savings policy (פוליסת חיסכון)',
+  study_fund: 'study fund (קרן השתלמות)',
+  provident: 'provident fund (קופת גמל)',
+  investment_provident: 'investment provident fund (קופת גמל להשקעה)',
+  child_savings: 'child savings (חיסכון לכל ילד)',
+  investment: 'investment portfolio (תיק השקעות)',
+  mortgage: 'mortgage (משכנתא)',
+  loan: 'loan (הלוואה)',
+};
+
 class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -135,12 +160,13 @@ export async function POST(request: Request): Promise<Response> {
         const result = await ask(
           [
             { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.pdfBase64 } },
-            { type: 'text', text: `${DOCUMENT_PROMPT}\n\nFile name: ${body.fileName}` },
+            { type: 'text', text: `${DOCUMENT_PROMPT}${expectedLine(body.expected)}\n\nFile name: ${body.fileName}` },
           ],
           documentSchema,
           'high',
         );
-        return json(200, scrubReport(result as Record<string, unknown>));
+        const products = ((result as { products?: Record<string, unknown>[] }).products ?? []).map((p) => scrubReport(p));
+        return json(200, { products });
       }
       case 'categorize': {
         const merchants = (body.merchants ?? []).slice(0, 300);
