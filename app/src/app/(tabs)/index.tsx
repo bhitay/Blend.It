@@ -7,11 +7,11 @@ import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
 import { unlinkedMortgages } from '@/lib/property';
 import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
+import { DueReportsCard } from '@/components/DueReports';
 import { GROUPS, KINDS } from '@/lib/accountKinds';
-import { daysSince, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { useAccounts } from '@/lib/useAccounts';
 
-const STALE_DAYS = 45;
 
 export default function Overview() {
   const { accounts, error, refreshing, refresh } = useAccounts();
@@ -33,7 +33,6 @@ export default function Overview() {
   const assets = accounts.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const debts = accounts.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const netWorth = assets + debts;
-  const stale = accounts.filter((a) => (daysSince(a.balance_as_of) ?? Infinity) > STALE_DAYS);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -99,14 +98,7 @@ export default function Overview() {
           </>
         )}
 
-        {stale.length > 0 ? (
-          <Card style={{ backgroundColor: '#FFFAEB', borderColor: '#FEDF89' }}>
-            <Text style={{ fontWeight: '600', color: colors.warning }}>
-              {stale.length === 1 ? 'חשבון אחד לא עודכן' : `${stale.length} חשבונות לא עודכנו`} מעל {STALE_DAYS} יום
-            </Text>
-            <Text style={styles.muted}>{stale.map((a) => a.name).join(', ')}</Text>
-          </Card>
-        ) : null}
+        <DueReportsCard accounts={accounts} />
       </ScrollView>
     </SafeAreaView>
   );
