@@ -1,104 +1,142 @@
 import { PrivateText } from '@/components/PrivateText';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { NetWorthTrend, PartsChart } from '@/components/Charts';
+import { DueReportsCard } from '@/components/DueReports';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
-import { unlinkedMortgages } from '@/lib/property';
 import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
-import { DueReportsCard } from '@/components/DueReports';
-import { GROUPS, KINDS } from '@/lib/accountKinds';
-import { formatMoney } from '@/lib/format';
+import { fetchHouseholdSnapshots, fetchRecentTransactions, type HouseholdSnapshot, type RecentTransaction } from '@/lib/api';
+import { assetAllocation, assetsByOwner, netWorthByMonth, recentActivity } from '@/lib/dashboard';
+import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
+import { colorOf } from '@/lib/memberColors';
+import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
-
-export default function Overview() {
+/** Home: net worth and its trend, what happened lately, and how the money splits. */
+export default function Home() {
+  const { household, members, userId } = useHousehold();
   const { accounts, error, refreshing, refresh } = useAccounts();
+  const [snapshots, setSnapshots] = useState<HouseholdSnapshot[]>([]);
+  const [txns, setTxns] = useState<RecentTransaction[]>([]);
+
+  const loadExtras = useCallback(async () => {
+    // Charts are extras: if they fail, the rest of the screen still works.
+    const [s, t] = await Promise.allSettled([fetchHouseholdSnapshots(household.id), fetchRecentTransactions(household.id)]);
+    if (s.status === 'fulfilled') setSnapshots(s.value);
+    if (t.status === 'fulfilled') setTxns(t.value);
+  }, [household.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadExtras();
+    }, [loadExtras]),
+  );
+
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
 
-  const unlinked = unlinkedMortgages(accounts);
-  const byGroup = GROUPS.map((g) => {
-    const items = accounts.filter((a) => KINDS[a.kind].group === g.id);
-    const total = items.reduce((s, a) => s + a.signed_balance, 0);
-    let subtitle = items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`;
-    if (g.id === 'property') {
-      const value = items.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
-      const debt = items.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
-      subtitle = [value ? `שווי ${formatMoney(value)}` : null, debt ? `משכנתא ${formatMoney(debt)}` : null].filter(Boolean).join(' · ') || subtitle;
-    }
-    return { ...g, count: items.length, total, subtitle, warn: g.id === 'property' && unlinked.length > 0 };
-  }).filter((g) => g.count > 0);
-
+  const today = todayISO();
   const assets = accounts.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const debts = accounts.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const netWorth = assets + debts;
+  const trend = netWorthByMonth(accounts, snapshots, today);
+  const allocation = assetAllocation(accounts);
+  const owners = members.length > 1 ? assetsByOwner(accounts, members, (id) => colorOf(members, id), userId) : [];
+  const activity = recentActivity(txns, accounts);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView
         contentContainerStyle={styles.screenContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); loadExtras(); }} />}
       >
         <JoinRequests />
         <UnlinkedMortgageBanner accounts={accounts} onRenamed={refresh} />
-        <Card style={{ alignItems: 'stretch' }}>
-          <Text style={styles.muted}>שווי נקי משפחתי</Text>
-          <PrivateText
-            style={{ fontSize: 36, fontWeight: '800', color: netWorth < 0 ? colors.negative : colors.text }}
-            accessibilityLabel={`שווי נקי ${formatMoney(netWorth)}`}
-          >
-            {formatMoney(netWorth)}
-          </PrivateText>
+        <DueReportsCard accounts={accounts} compact />
+
+        <Card style={{ gap: 14 }}>
+          <View style={{ gap: 2 }}>
+            <Text style={styles.muted}>שווי נקי משפחתי</Text>
+            <PrivateText
+              style={{ fontSize: 48, lineHeight: 56, fontWeight: '800', color: netWorth < 0 ? colors.negative : colors.text }}
+              accessibilityLabel={`שווי נקי ${formatMoney(netWorth)}`}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {formatMoney(netWorth)}
+            </PrivateText>
+          </View>
           <View style={styles.row}>
             <Stat label="נכסים" value={assets} />
             <Stat label="התחייבויות" value={debts} />
           </View>
+          {accounts.length > 0 ? (
+            <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
+              {trend.length >= 2 ? (
+                <NetWorthTrend points={trend} />
+              ) : (
+                <Text style={[styles.muted, { fontSize: 13 }]}>גרף השינוי לאורך החודשים יתמלא עם הזמן, ככל שתעדכנו יתרות ודוחות.</Text>
+              )}
+            </View>
+          ) : null}
         </Card>
 
         {accounts.length === 0 ? (
           <Card>
             <Text style={{ fontWeight: '700', fontSize: 18 }}>בואו נתחיל</Text>
-            <Text style={styles.muted}>
-              הוסיפו את החשבונות שלכם: עו"ש, פנסיה, קרן השתלמות, גמל, דירה ומשכנתא.
-            </Text>
+            <Text style={styles.muted}>הוסיפו את החשבונות שלכם: עו"ש, פנסיה, קרן השתלמות, גמל, דירה ומשכנתא.</Text>
             <Button title="הוספת חשבון ראשון" onPress={() => router.push('/account/new')} />
           </Card>
-        ) : (
-          <>
-            <SectionTitle>לפי סוג</SectionTitle>
-            <Card style={{ gap: 0, paddingVertical: 4 }}>
-              {byGroup.map((g, i) => (
-                <Pressable
-                  key={g.id}
-                  accessibilityRole="button"
-                  onPress={() => router.push({ pathname: '/group/[id]', params: { id: g.id } })}
-                  style={({ pressed }) => [
-                    styles.row,
-                    { paddingVertical: 12, opacity: pressed ? 0.6 : 1 },
-                    i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
-                  ]}
-                >
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontWeight: '600' }}>{g.label}</Text>
-                      {g.warn ? (
-                        <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="חסרים פרטי דירה למשכנתא" />
-                      ) : null}
-                    </View>
-                    <PrivateText style={styles.muted}>{g.subtitle}</PrivateText>
-                  </View>
-                  <PrivateText style={{ fontWeight: '700', color: g.total < 0 ? colors.negative : colors.text }}>
-                    {formatMoney(g.total)}
-                  </PrivateText>
-                  <Ionicons name="chevron-back" size={18} color={colors.muted} />
-                </Pressable>
-              ))}
-            </Card>
-          </>
-        )}
+        ) : null}
 
-        <DueReportsCard accounts={accounts} />
+        {activity.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            <SectionTitle>פעולות אחרונות</SectionTitle>
+            <View style={{ backgroundColor: '#EAECF0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4 }}>
+              {activity.map((a, k) => (
+                <View key={a.key} style={[styles.row, { paddingVertical: 10, gap: 10 }, k > 0 && { borderTopWidth: 1, borderTopColor: '#D0D5DD' }]}>
+                  <Text style={{ fontSize: 12, color: colors.muted, minWidth: 40 }}>{formatShortDate(a.date, today)}</Text>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text numberOfLines={1} style={{ fontWeight: '600', fontSize: 14 }}>
+                      {a.title}
+                    </Text>
+                    {a.subtitle ? (
+                      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>
+                        {a.subtitle}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <PrivateText
+                    style={{
+                      fontWeight: '700',
+                      fontSize: 14,
+                      color: a.kind === 'transaction' && a.amount > 0 ? colors.positive : a.kind === 'balance' ? colors.muted : colors.text,
+                    }}
+                  >
+                    {a.kind === 'transaction' && a.amount > 0 ? '+' : ''}
+                    {formatMoney(a.amount, 'ILS', a.kind === 'transaction')}
+                  </PrivateText>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {allocation.length > 0 ? (
+          <Card>
+            <Text style={{ fontWeight: '700', fontSize: 17 }}>איך מתחלקים הנכסים</Text>
+            <PartsChart parts={allocation} onPressPart={(id) => router.push({ pathname: '/group/[id]', params: { id } })} />
+          </Card>
+        ) : null}
+
+        {owners.length > 1 ? (
+          <Card>
+            <Text style={{ fontWeight: '700', fontSize: 17 }}>של מי הנכסים</Text>
+            <PartsChart parts={owners} />
+          </Card>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
