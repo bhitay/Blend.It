@@ -174,6 +174,13 @@ export default function AccountDetails() {
         </>
       ) : null}
 
+      {KINDS[account.kind].report ? (
+        <Button
+          title="עדכון מדוח חדש"
+          onPress={() => router.push({ pathname: '/import', params: { accountId: account.id } })}
+        />
+      ) : null}
+
       {account.kind !== 'credit_card' ? (
         <Card>
           <Field

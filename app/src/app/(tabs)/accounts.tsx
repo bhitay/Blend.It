@@ -1,109 +1,324 @@
-import { OwnerBadge, OwnerStripe } from '@/components/Owner';
-import { PrivateText } from '@/components/PrivateText';
+// "Our portfolio": a heading for every kind of financial product, even ones the family
+// doesn't have yet, each with its own "+" to upload a report or add it by hand.
+
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { Platform, Pressable, RefreshControl, SectionList, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OwnerBadge, OwnerStripe } from '@/components/Owner';
+import { PrivateText } from '@/components/PrivateText';
 import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
-import { GROUPS, institutionLabel, KINDS } from '@/lib/accountKinds';
+import { institutionLabel, KINDS, type AccountKind } from '@/lib/accountKinds';
+import { setHiddenKinds, type Account } from '@/lib/api';
+import { buildCatalog, type CatalogKind } from '@/lib/catalog';
 import { formatDate, formatMoney } from '@/lib/format';
+import { colorOf } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
+import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
 export default function Accounts() {
+  const { household, members, refreshHousehold } = useHousehold();
   const { accounts, error, refreshing, refresh } = useAccounts();
+  const [hiddenKinds, setHidden] = useState<AccountKind[]>(household.hidden_kinds ?? []);
+  const [adding, setAdding] = useState<AccountKind | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => setHidden(household.hidden_kinds ?? []), [household.hidden_kinds]);
+
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
 
+  const { groups, hidden } = buildCatalog(accounts, members, hiddenKinds);
   const unlinked = unlinkedMortgages(accounts);
-  const sections = GROUPS.map((g) => ({
-    title: g.label,
-    data: accounts.filter((a) => KINDS[a.kind].group === g.id),
-  })).filter((s) => s.data.length > 0);
+
+  async function changeHidden(next: AccountKind[]) {
+    const before = hiddenKinds;
+    setHidden(next); // feels instant; rolled back if saving fails
+    setSaveError(null);
+    try {
+      await setHiddenKinds(household.id, next);
+      await refreshHousehold();
+    } catch (e) {
+      setHidden(before);
+      setSaveError((e as Error).message);
+    }
+  }
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <SectionList
-        sections={sections}
-        keyExtractor={(a) => a.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        stickySectionHeadersEnabled={false}
-        ListEmptyComponent={<Text style={[styles.muted, { textAlign: 'center', marginTop: 48 }]}>עדיין אין חשבונות</Text>}
-        renderSectionHeader={({ section }) => (
-          <Text style={[styles.sectionTitle, { marginTop: 16, marginBottom: 8 }]}>{section.title}</Text>
-        )}
-        renderItem={({ item: a, index, section }) => (
-          <Pressable
-            onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
-            style={({ pressed }) => [
-              styles.row,
-              {
-                backgroundColor: pressed ? colors.primarySoft : colors.card,
-                padding: 14,
-                paddingStart: 18,
-                overflow: 'hidden',
-                borderTopWidth: index > 0 ? 1 : 0,
-                borderColor: colors.border,
-                borderTopLeftRadius: index === 0 ? 14 : 0,
-                borderTopRightRadius: index === 0 ? 14 : 0,
-                borderBottomLeftRadius: index === section.data.length - 1 ? 14 : 0,
-                borderBottomRightRadius: index === section.data.length - 1 ? 14 : 0,
-              },
-            ]}
-          >
-            <OwnerStripe ownerUserId={a.owner_user_id} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={{ fontWeight: '600' }}>{a.name}</Text>
-                {unlinked.includes(a.id) ? (
-                  <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="לא הוזנו פרטי הדירה" />
-                ) : null}
-              </View>
-              <Text style={styles.muted}>
-                {[
-                  KINDS[a.kind].label,
-                  a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id) ? `על ${propertyOfMortgage(accounts, a.id)!.name}` : null,
-                  institutionLabel(a.institution),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-              <OwnerBadge ownerUserId={a.owner_user_id} />
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 2 }}>
-              <PrivateText style={{ fontWeight: '700', color: a.signed_balance < 0 ? colors.negative : colors.text }}>
-                {a.balance == null ? '—' : formatMoney(a.signed_balance, a.currency)}
-              </PrivateText>
-              <Text style={[styles.muted, { fontSize: 12 }]}>{formatDate(a.balance_as_of)}</Text>
-            </View>
-          </Pressable>
-        )}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="הוספת חשבון"
-        onPress={() => router.push('/account/new')}
-        style={({ pressed }) => ({
-          position: 'absolute',
-          bottom: 24,
-          // Bottom-left in RTL. RN-web doesn't flip logical insets, so use `left` there.
-          ...(Platform.OS === 'web' ? { left: 24 } : { end: 24 }),
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: colors.primary,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: pressed ? 0.85 : 1,
-          shadowColor: '#000',
-          shadowOpacity: 0.15,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 4 },
-          elevation: 4,
-        })}
       >
-        <Ionicons name="add" size={28} color="#fff" />
-      </Pressable>
+        <ErrorText>{saveError}</ErrorText>
+        {groups.map((g) => (
+          <View key={g.id} style={{ gap: 10 }}>
+            <Text style={[styles.sectionTitle, { marginTop: 14, marginBottom: 0 }]}>{g.label}</Text>
+            {g.kinds.map((k) => (
+              <KindCard
+                key={k.kind}
+                item={k}
+                allAccounts={accounts}
+                unlinked={unlinked}
+                memberColor={(id) => colorOf(members, id)}
+                onAdd={() => (KINDS[k.kind].report || k.kind === 'real_estate' ? setAdding(k.kind) : addManually(k.kind))}
+                onHide={() => changeHidden([...hiddenKinds, k.kind])}
+              />
+            ))}
+          </View>
+        ))}
+
+        {hidden.length > 0 ? (
+          <View style={{ gap: 8, marginTop: 18 }}>
+            <Text style={[styles.muted, { fontSize: 13 }]}>הסתרתם כלא רלוונטי. לחיצה מחזירה:</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {hidden.map((k) => (
+                <Pressable
+                  key={k}
+                  accessibilityRole="button"
+                  accessibilityLabel={`החזרת ${KINDS[k].heading}`}
+                  onPress={() => changeHidden(hiddenKinds.filter((x) => x !== k))}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: pressed ? colors.primarySoft : colors.card,
+                  })}
+                >
+                  <Ionicons name="eye-outline" size={15} color={colors.muted} />
+                  <Text style={[styles.muted, { fontSize: 13 }]}>{KINDS[k].heading}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => addManually('other')}
+          style={[styles.row, { justifyContent: 'center', gap: 6, marginTop: 18, paddingVertical: 8 }]}
+        >
+          <Ionicons name="add" size={18} color={colors.muted} />
+          <Text style={[styles.muted, { fontSize: 14 }]}>משהו אחר שלא מופיע ברשימה</Text>
+        </Pressable>
+      </ScrollView>
+
+      <AddSheet kind={adding} onClose={() => setAdding(null)} />
     </SafeAreaView>
+  );
+}
+
+function addManually(kind: AccountKind) {
+  if (kind === 'real_estate') router.push('/property');
+  else router.push({ pathname: '/account/new', params: { kind } });
+}
+
+/** One product heading: its accounts, or an empty state with where to get the report. */
+function KindCard({
+  item,
+  allAccounts,
+  unlinked,
+  memberColor,
+  onAdd,
+  onHide,
+}: {
+  item: CatalogKind<Account>;
+  allAccounts: Account[];
+  unlinked: string[];
+  memberColor: (userId: string) => string;
+  onAdd: () => void;
+  onHide: () => void;
+}) {
+  const info = KINDS[item.kind];
+  const empty = item.accounts.length === 0;
+  const total = item.accounts.reduce((s, a) => s + a.signed_balance, 0);
+  return (
+    <View
+      style={{
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: empty ? '#D0D5DD' : colors.border,
+        borderStyle: empty ? 'dashed' : 'solid',
+        backgroundColor: empty ? 'transparent' : colors.card,
+        overflow: 'hidden',
+      }}
+    >
+      <View style={[styles.row, { paddingHorizontal: 14, paddingVertical: 12 }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontWeight: '700', fontSize: 16, color: empty ? colors.muted : colors.text }}>{info.heading}</Text>
+          {!empty && item.accounts.length > 1 ? (
+            <PrivateText style={[styles.muted, { fontSize: 12 }]}>{`${item.accounts.length} · סה״כ ${formatMoney(total)}`}</PrivateText>
+          ) : null}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`הוספה ל${info.heading}`}
+          onPress={onAdd}
+          hitSlop={8}
+          style={({ pressed }) => ({
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: pressed ? colors.primary : colors.primarySoft,
+          })}
+        >
+          {({ pressed }) => <Ionicons name="add" size={22} color={pressed ? '#fff' : colors.primary} />}
+        </Pressable>
+      </View>
+
+      {empty ? (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 6 }}>
+          <Text style={[styles.muted, { fontSize: 13 }]}>{info.hint}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${info.heading}: לא רלוונטי לנו`}
+            onPress={onHide}
+            hitSlop={6}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            <Text style={{ fontSize: 13, color: colors.muted, textDecorationLine: 'underline' }}>לא רלוונטי לנו</Text>
+          </Pressable>
+        </View>
+      ) : (
+        item.accounts.map((a) => <AccountRow key={a.id} a={a} accounts={allAccounts} unlinked={unlinked.includes(a.id)} />)
+      )}
+
+      {item.missing.map((m) => (
+        <Pressable
+          key={m.user_id}
+          accessibilityRole="button"
+          onPress={onAdd}
+          style={({ pressed }) => [
+            styles.row,
+            {
+              gap: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+              backgroundColor: pressed ? colors.primarySoft : 'transparent',
+            },
+          ]}
+        >
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: memberColor(m.user_id) }} />
+          <Text style={[styles.muted, { flex: 1, fontSize: 13 }]}>{`ל${m.display_name} עוד אין ${info.label}`}</Text>
+          <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>הוספה</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]; unlinked: boolean }) {
+  const property = a.kind === 'mortgage' ? propertyOfMortgage(accounts, a.id) : null;
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          backgroundColor: pressed ? colors.primarySoft : colors.card,
+          padding: 14,
+          paddingStart: 18,
+          borderTopWidth: 1,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <OwnerStripe ownerUserId={a.owner_user_id} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={{ fontWeight: '600', flexShrink: 1 }}>{a.name}</Text>
+          {unlinked ? <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="לא הוזנו פרטי הדירה" /> : null}
+        </View>
+        {property || a.institution ? (
+          <Text style={styles.muted}>{[property ? `על ${property.name}` : null, institutionLabel(a.institution)].filter(Boolean).join(' · ')}</Text>
+        ) : null}
+        <OwnerBadge ownerUserId={a.owner_user_id} />
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        <PrivateText style={{ fontWeight: '700', color: a.signed_balance < 0 ? colors.negative : colors.text }}>
+          {a.balance == null ? '—' : formatMoney(a.signed_balance, a.currency)}
+        </PrivateText>
+        <Text style={[styles.muted, { fontSize: 12 }]}>{formatDate(a.balance_as_of)}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** "+" on a heading: upload a report for exactly this product, or add it by hand. */
+function AddSheet({ kind, onClose }: { kind: AccountKind | null; onClose: () => void }) {
+  const info = kind ? KINDS[kind] : null;
+  const go = (fn: () => void) => {
+    onClose();
+    fn();
+  };
+  return (
+    <Modal visible={kind != null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="סגירה" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(16,24,40,0.45)', justifyContent: 'flex-end' }}>
+        <Pressable
+          onPress={() => undefined}
+          style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 36, gap: 12 }}
+        >
+          <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+          <Text style={{ fontSize: 18, fontWeight: '700' }}>{info ? `הוספה ל${info.heading}` : ''}</Text>
+          {kind && info?.report ? (
+            <SheetOption
+              icon="cloud-upload-outline"
+              title="העלאת דוח"
+              subtitle={info.hint}
+              onPress={() => go(() => router.push({ pathname: '/import', params: { kind } }))}
+            />
+          ) : null}
+          {kind ? (
+            <SheetOption
+              icon="create-outline"
+              title={kind === 'real_estate' ? 'הוספת דירה' : 'הוספה ידנית'}
+              subtitle={kind === 'real_estate' ? 'שווי, כתובת ושכירות' : 'שם, גוף מנהל ויתרה'}
+              onPress={() => go(() => addManually(kind))}
+            />
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function SheetOption({
+  icon,
+  title,
+  subtitle,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        { gap: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.primarySoft : colors.card },
+      ]}
+    >
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={22} color={colors.primary} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ fontWeight: '700' }}>{title}</Text>
+        <Text style={[styles.muted, { fontSize: 13 }]}>{subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-back" size={18} color={colors.muted} />
+    </Pressable>
   );
 }

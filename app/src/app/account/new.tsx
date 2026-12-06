@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Button, Card, Chips, ErrorText, Field, Screen, SectionTitle } from '@/components/ui';
 import { createAccount } from '@/lib/api';
@@ -10,11 +10,14 @@ const OTHER = '__other__';
 const JOINT = '__joint__';
 
 export default function NewAccount() {
-  const { household, members } = useHousehold();
-  const [kind, setKind] = useState<AccountKind>('bank');
+  const { household, members, userId } = useHousehold();
+  // Opened from a catalog heading's "+": that product is preselected.
+  const params = useLocalSearchParams<{ kind?: string }>();
+  const initialKind = params.kind && params.kind in KINDS ? (params.kind as AccountKind) : 'bank';
+  const [kind, setKind] = useState<AccountKind>(initialKind);
   const [institution, setInstitution] = useState<string | null>(null);
   const [otherInstitution, setOtherInstitution] = useState('');
-  const [owner, setOwner] = useState<string>(JOINT);
+  const [owner, setOwner] = useState<string>(KINDS[initialKind].perPerson ? userId : JOINT);
   const [name, setName] = useState('');
   const [balance, setBalance] = useState('');
   const [busy, setBusy] = useState(false);

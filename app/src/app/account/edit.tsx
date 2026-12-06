@@ -2,12 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Button, Card, Chips, ErrorText, Field, Loading, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { fetchAccount, updateAccount, type Account, type AccountDetails } from '@/lib/api';
-import { INSTITUTIONS, KIND_ORDER, KINDS, type AccountKind } from '@/lib/accountKinds';
+import { INSTITUTIONS, KIND_ORDER, KINDS, SAVINGS_KINDS, type AccountKind } from '@/lib/accountKinds';
 import { parseAmount } from '@/lib/format';
 import { useHousehold } from '@/lib/session';
 
 const JOINT = '__joint__';
-const SAVINGS_KINDS: AccountKind[] = ['pension', 'study_fund', 'provident', 'insurance', 'investment'];
 const DEBT_KINDS: AccountKind[] = ['mortgage', 'loan'];
 
 type NumField = 'monthly_deposit' | 'return_ytd_pct' | 'return_12m_pct' | 'fee_balance_pct' | 'fee_deposit_pct' | 'monthly_payment';

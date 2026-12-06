@@ -9,6 +9,8 @@ export type Household = {
   invite_open: boolean;
   invite_expires_at: string | null;
   max_members: number;
+  /** Catalog headings the family marked "not relevant" (migration 0008). */
+  hidden_kinds: AccountKind[];
 };
 export type Member = { user_id: string; display_name: string; role: 'owner' | 'member'; color: string | null };
 
@@ -80,7 +82,7 @@ export async function fetchHousehold(userId: string): Promise<Household | null> 
   const rows = check(
     await supabase
       .from('household_members')
-      .select('households(id, name, invite_code, invite_open, invite_expires_at, max_members)')
+      .select('households(id, name, invite_code, invite_open, invite_expires_at, max_members, hidden_kinds)')
       .eq('user_id', userId)
       .order('joined_at')
       .limit(1),
@@ -107,6 +109,11 @@ export async function createInvite(householdId: string): Promise<void> {
   const res = await supabase.rpc('create_invite', { hid: householdId });
   if (res.error?.message.includes('household is full')) throw new Error('משק הבית מלא');
   check(res);
+}
+
+/** Headings hidden from the product catalog ("לא רלוונטי לנו"). Any member may change it. */
+export async function setHiddenKinds(householdId: string, kinds: AccountKind[]): Promise<void> {
+  check(await supabase.from('households').update({ hidden_kinds: kinds }).eq('id', householdId));
 }
 
 /** A member's color (self, or the owner for anyone). null = back to the default. */
