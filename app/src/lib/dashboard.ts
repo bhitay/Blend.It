@@ -168,3 +168,79 @@ export function inkOn(hex: string): '#FFFFFF' | '#14181F' {
   const onDark = (L + 0.05) / (dark + 0.05);
   return onWhite >= onDark ? '#FFFFFF' : '#14181F';
 }
+
+export type EquityProgress = {
+  value: number;
+  mortgage: number;
+  equity: number;
+  /** Share of the property that is the family's, 0–1. */
+  share: number;
+  /** Change since `since` (YYYY-MM-DD of the earliest figures within the window), if known. */
+  since: string | null;
+  equityGain: number | null;
+  /** Of the gain: mortgage paid down, and the property's value going up (or down). */
+  paidDown: number | null;
+  valueChange: number | null;
+  mortgageEnd: string | null;
+};
+
+/** Latest snapshot on or before `date`, or null. */
+function balanceAt(snapshots: SnapshotRow[], accountId: string, date: string): number | null {
+  let best: SnapshotRow | null = null;
+  for (const s of snapshots) {
+    if (s.account_id !== accountId || s.as_of.slice(0, 10) > date) continue;
+    if (!best || s.as_of > best.as_of) best = s;
+  }
+  return best ? Math.abs(best.balance) : null;
+}
+
+/**
+ * How much of a property is the family's (value − linked mortgages), and how that grew over
+ * the last `months` months: from paying the mortgage down and from the value changing.
+ */
+export function equityProgress(
+  property: { id: string; balance: number | null; details: { mortgage_account_ids?: string[] } | null },
+  mortgages: { id: string; balance: number | null; details: { end_date?: string | null } | null }[],
+  snapshots: SnapshotRow[],
+  today: string,
+  months = 12,
+): EquityProgress | null {
+  const value = Math.abs(property.balance ?? 0);
+  if (!value) return null;
+  const ids = property.details?.mortgage_account_ids ?? [];
+  const linked = mortgages.filter((m) => ids.includes(m.id));
+  const mortgage = Math.min(value, linked.reduce((s, m) => s + Math.abs(m.balance ?? 0), 0));
+  const equity = value - mortgage;
+
+  // The earliest date in the window where the property and every linked mortgage have figures.
+  const [ty, tm, td] = today.split('-').map(Number);
+  const from = new Date(Date.UTC(ty, tm - 1 - months, td)).toISOString().slice(0, 10);
+  const ownIds = [property.id, ...linked.map((m) => m.id)];
+  const candidates = [...new Set(snapshots.filter((s) => ownIds.includes(s.account_id) && s.as_of.slice(0, 10) >= from).map((s) => s.as_of.slice(0, 10)))].sort();
+  let since: string | null = null;
+  let thenValue = 0;
+  let thenMortgage = 0;
+  for (const d of candidates) {
+    if (d >= today) break;
+    const v = balanceAt(snapshots, property.id, d);
+    const ms = linked.map((m) => balanceAt(snapshots, m.id, d));
+    if (v == null || ms.some((x) => x == null)) continue;
+    since = d;
+    thenValue = v;
+    thenMortgage = Math.min(v, ms.reduce((s: number, x) => s + (x ?? 0), 0));
+    break;
+  }
+  const ends = linked.map((m) => m.details?.end_date).filter((x): x is string => Boolean(x)).sort();
+  const changed = since != null && (thenValue !== value || thenMortgage !== mortgage);
+  return {
+    value,
+    mortgage,
+    equity,
+    share: equity / value,
+    since: changed ? since : null,
+    equityGain: changed ? equity - (thenValue - thenMortgage) : null,
+    paidDown: changed ? thenMortgage - mortgage : null,
+    valueChange: changed ? value - thenValue : null,
+    mortgageEnd: ends.length ? ends[ends.length - 1] : null,
+  };
+}

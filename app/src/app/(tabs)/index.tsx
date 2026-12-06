@@ -5,6 +5,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NetWorthTrend, PartsChart } from '@/components/Charts';
 import { DueReportsCard } from '@/components/DueReports';
+import { PropertyEquityCards } from '@/components/HomeProperty';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
 import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
@@ -123,6 +124,8 @@ export default function Home() {
             </View>
           </View>
         ) : null}
+
+        <PropertyEquityCards accounts={accounts} snapshots={snapshots} />
 
         {allocation.length > 0 ? (
           <Card>

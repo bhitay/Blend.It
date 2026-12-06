@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assetAllocation, assetsByOwner, inkOn, netWorthByMonth, recentActivity } from '../src/lib/dashboard';
+import { assetAllocation, assetsByOwner, equityProgress, inkOn, netWorthByMonth, recentActivity } from '../src/lib/dashboard';
 import type { AccountKind } from '../src/lib/accountKinds';
 
 const acc = (id: string, kind: AccountKind, signed: number, opts: Partial<{ owner: string | null; liability: boolean; asOf: string }> = {}) => ({
@@ -85,4 +85,35 @@ test('ink inside bars: white on dark colors, near-black on light ones', () => {
   assert.equal(inkOn('#008A17'), '#FFFFFF');
   assert.equal(inkOn('#F2A600'), '#14181F');
   assert.equal(inkOn('#98A2B3'), '#14181F');
+});
+
+test('equity progress: share now, and the gain split into paying down and value', () => {
+  const property = { id: 'p', balance: 1250000, details: { mortgage_account_ids: ['m1', 'm2'] } };
+  const mortgages = [
+    { id: 'm1', balance: 400000, details: { end_date: '2046-05-01' } },
+    { id: 'm2', balance: 100000, details: { end_date: '2040-01-01' } },
+    { id: 'other', balance: 999999, details: null },
+  ];
+  const snaps = [
+    { account_id: 'p', as_of: '2025-06-01', balance: 1100000 }, // outside the window
+    { account_id: 'p', as_of: '2026-01-31', balance: 1200000 },
+    { account_id: 'm1', as_of: '2026-01-31', balance: 420000 },
+    { account_id: 'm2', as_of: '2026-02-28', balance: 104000 }, // m2 starts later → first full date is 02-28
+    { account_id: 'p', as_of: '2026-11-20', balance: 1250000 },
+  ];
+  const e = equityProgress(property, mortgages, snaps, '2026-12-06')!;
+  assert.equal(e.mortgage, 500000);
+  assert.equal(e.equity, 750000);
+  assert.equal(e.share, 0.6);
+  assert.equal(e.since, '2026-02-28');
+  assert.equal(e.paidDown, 24000);
+  assert.equal(e.valueChange, 50000);
+  assert.equal(e.equityGain, 74000);
+  assert.equal(e.mortgageEnd, '2046-05-01');
+});
+
+test('equity progress: no history → no gain; no value → null; mortgage capped at value', () => {
+  const e = equityProgress({ id: 'p', balance: 100, details: { mortgage_account_ids: ['m'] } }, [{ id: 'm', balance: 150, details: null }], [], '2026-12-06')!;
+  assert.deepEqual([e.equity, e.share, e.since, e.equityGain], [0, 0, null, null]);
+  assert.equal(equityProgress({ id: 'p', balance: null, details: null }, [], [], '2026-12-06'), null);
 });
