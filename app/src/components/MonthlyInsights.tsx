@@ -111,7 +111,7 @@ export function MonthlyInsights() {
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.border }}>
             <View style={{ flex: summary.fixed, backgroundColor: colors.primary }} />
-            <View style={{ flex: summary.variable, backgroundColor: '#7CC4BC' }} />
+            <View style={{ flex: summary.variable, backgroundColor: colors.barSoft }} />
           </View>
           <View style={styles.row}>
             <PrivateText style={[styles.muted, { fontSize: 13 }]}>קבועות {formatMoney(summary.fixed)}</PrivateText>
@@ -128,8 +128,8 @@ export function MonthlyInsights() {
           <Card
             key={i.title}
             style={{
-              borderColor: i.level === 'warn' ? '#FEDF89' : i.level === 'good' ? '#ABEFC6' : colors.border,
-              backgroundColor: i.level === 'warn' ? '#FFFAEB' : i.level === 'good' ? '#ECFDF3' : colors.card,
+              borderColor: i.level === 'warn' ? colors.warnBorder : i.level === 'good' ? colors.goodBorder : colors.border,
+              backgroundColor: i.level === 'warn' ? colors.warnBg : i.level === 'good' ? colors.goodBg : colors.card,
               gap: 4,
             }}
           >
@@ -152,7 +152,7 @@ export function MonthlyInsights() {
             <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
           </View>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden', flexDirection: 'row' }}>
-            <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.isFixed ? colors.primary : '#7CC4BC' }} />
+            <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.isFixed ? colors.primary : colors.barSoft }} />
           </View>
         </View>
       ))}

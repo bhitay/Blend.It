@@ -8,7 +8,7 @@ import { DueReportsCard } from '@/components/DueReports';
 import { PropertyEquityCards } from '@/components/HomeProperty';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
-import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
+import { Button, Card, colors, ErrorText, isDark, Loading, SectionTitle, Text, styles } from '@/components/ui';
 import { fetchHouseholdSnapshots, fetchRecentTransactions, type HouseholdSnapshot, type RecentTransaction } from '@/lib/api';
 import { assetAllocation, assetsByOwner, changesBetween, netWorthByMonth, recentActivity } from '@/lib/dashboard';
 import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
@@ -43,7 +43,7 @@ export default function Home() {
   const debts = accounts.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const netWorth = assets + debts;
   const trend = netWorthByMonth(accounts, snapshots, today);
-  const allocation = assetAllocation(accounts);
+  const allocation = assetAllocation(accounts, isDark());
   const owners = members.length > 1 ? assetsByOwner(accounts, members, (id) => colorOf(members, id), userId) : [];
   const activity = recentActivity(txns, accounts);
 
@@ -95,9 +95,9 @@ export default function Home() {
         {activity.length > 0 ? (
           <View style={{ gap: 8 }}>
             <SectionTitle>פעולות אחרונות</SectionTitle>
-            <View style={{ backgroundColor: '#EAECF0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4 }}>
+            <View style={{ backgroundColor: colors.subtleStrong, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4 }}>
               {activity.map((a, k) => (
-                <View key={a.key} style={[styles.row, { paddingVertical: 10, gap: 10 }, k > 0 && { borderTopWidth: 1, borderTopColor: '#D0D5DD' }]}>
+                <View key={a.key} style={[styles.row, { paddingVertical: 10, gap: 10 }, k > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}>
                   <Text style={{ fontSize: 12, color: colors.muted, minWidth: 40 }}>{formatShortDate(a.date, today)}</Text>
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text numberOfLines={1} style={{ fontWeight: '600', fontSize: 14 }}>

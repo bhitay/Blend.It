@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-export const colors = {
+const lightColors = {
   bg: '#F4F5F7',
   card: '#FFFFFF',
   text: '#14181F',
@@ -22,10 +22,89 @@ export const colors = {
   border: '#E4E7EC',
   primary: '#0F6E66',
   primarySoft: '#E3F1EF',
+  /** Text and icons on a primary-colored background. */
+  onPrimary: '#FFFFFF',
   positive: '#067647',
   negative: '#B42318',
   warning: '#B54708',
+  /** Small gray boxes (recent activity, panels) and their dividers. */
+  subtle: '#F2F4F7',
+  subtleStrong: '#EAECF0',
+  divider: '#D0D5DD',
+  /** Sub-headers inside cards. */
+  subheaderBg: '#F9FAFB',
+  subheaderText: '#475467',
+  secondaryText: '#344054',
+  dashed: '#98A2B3',
+  warnBg: '#FFFAEB',
+  warnBorder: '#FEDF89',
+  warnDot: '#F79009',
+  goodBg: '#ECFDF3',
+  goodBorder: '#ABEFC6',
+  dangerBg: '#FEF3F2',
+  dangerBorder: '#FECDCA',
+  /** Mortgage rows inside a property, and the bank's share of a property. */
+  mortgageBg: '#FDF5F4',
+  mortgagePressed: '#FBEAE8',
+  mortgageLine: '#F4D3CF',
+  bank: '#E8B4AE',
+  /** De-emphasized bars (past months, variable spending). */
+  barDim: '#B7D7D3',
+  barSoft: '#7CC4BC',
+  shadow: '#101828',
 };
+
+export type Palette = typeof lightColors;
+
+const darkColors: Palette = {
+  bg: '#0E1116',
+  card: '#171B22',
+  text: '#E6E8EB',
+  muted: '#98A2B3',
+  border: '#2A3039',
+  primary: '#3FB8A8',
+  primarySoft: '#15302D',
+  onPrimary: '#0B1513',
+  positive: '#47CD89',
+  negative: '#F97066',
+  warning: '#FDB022',
+  subtle: '#1E232B',
+  subtleStrong: '#222831',
+  divider: '#353C47',
+  subheaderBg: '#1C2129',
+  subheaderText: '#B4BCC8',
+  secondaryText: '#CED4DC',
+  dashed: '#5D6673',
+  warnBg: '#2A2113',
+  warnBorder: '#5C4515',
+  warnDot: '#FDB022',
+  goodBg: '#10291D',
+  goodBorder: '#1F5A3B',
+  dangerBg: '#2D1715',
+  dangerBorder: '#5E2A25',
+  mortgageBg: '#241A1A',
+  mortgagePressed: '#2E2020',
+  mortgageLine: '#4A3030',
+  bank: '#9B5B54',
+  barDim: '#25514B',
+  barSoft: '#2E7C72',
+  shadow: '#000000',
+};
+
+/**
+ * The current palette. Changed in place by applyPalette() (see lib/theme.tsx), which then
+ * remounts the screens so everything redraws in the new colors.
+ */
+export const colors: Palette = { ...lightColors };
+let dark = false;
+/** Whether the dark palette is active (for the few colors that need their own dark variant). */
+export const isDark = () => dark;
+
+export function applyPalette(on: boolean) {
+  dark = on;
+  Object.assign(colors, on ? darkColors : lightColors);
+  Object.assign(styles, makeStyles());
+}
 
 /** App text. Alignment follows the RTL layout direction (see app/_layout.tsx). */
 export function Text({ style, ...rest }: TextProps) {
@@ -82,7 +161,7 @@ export function Button({
   disabled?: boolean;
 }) {
   const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.card : colors.primarySoft;
-  const fg = variant === 'primary' ? '#fff' : variant === 'danger' ? colors.negative : colors.primary;
+  const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.negative : colors.primary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -131,7 +210,7 @@ export function Chips<T extends string>({
             onPress={() => onChange(o.id)}
             style={[styles.chip, active && styles.chipActive]}
           >
-            <Text style={[styles.chipText, active && { color: '#fff' }]}>{o.label}</Text>
+            <Text style={[styles.chipText, active && { color: colors.onPrimary }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -152,7 +231,8 @@ export function Loading() {
   );
 }
 
-export const styles = StyleSheet.create({
+// Plain objects (not StyleSheet.create) so applyPalette() can rebuild them for dark mode.
+const makeStyles = () => ({
   text: { color: colors.text, fontSize: 16 },
   screen: { flex: 1, backgroundColor: colors.bg },
   screenContent: { padding: 16, gap: 16 },
@@ -192,4 +272,6 @@ export const styles = StyleSheet.create({
   chipText: { fontSize: 14, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}) as const;
+
+export const styles = makeStyles();

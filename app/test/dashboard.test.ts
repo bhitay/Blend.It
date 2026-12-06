@@ -55,6 +55,7 @@ test('asset allocation: assets only, fixed color per group, largest first', () =
   assert.equal(parts.find((p) => p.id === 'pension')!.color, '#F47230');
   assert.ok(Math.abs(parts.reduce((s, p) => s + p.share, 0) - 1) < 1e-9);
   assert.deepEqual(assetAllocation([acc('m', 'mortgage', -1, { liability: true })]), []);
+  assert.equal(assetAllocation([acc('bank', 'bank', 1)], true)[0].color, '#338CED');
 });
 
 test('assets by owner: members in their colors, joint and former members as shared', () => {

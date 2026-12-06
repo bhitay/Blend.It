@@ -183,7 +183,7 @@ export default function AccountDetails() {
           {due && due.status !== 'ok' ? (
             <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
               <DueDot status={due.status} />
-              <Text style={{ fontWeight: '600', color: due.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(due)}</Text>
+              <Text style={{ fontWeight: '600', color: due.status === 'due' ? DUE_COLORS.due.dot : colors.warning }}>{dueLine(due)}</Text>
             </View>
           ) : null}
           <Button

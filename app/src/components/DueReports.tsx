@@ -11,9 +11,14 @@ import { formatDate, todayISO } from '@/lib/format';
 import type { DueItem, DueStatus } from '@/lib/reportDue';
 import { colors, Text, styles } from './ui';
 
+// Getters: read the palette when used, so they follow light / dark mode.
 export const DUE_COLORS: Record<Exclude<DueStatus, 'ok'>, { dot: string; bg: string; border: string }> = {
-  due: { dot: colors.negative, bg: '#FEF3F2', border: '#FECDCA' },
-  soon: { dot: '#F79009', bg: '#FFFAEB', border: '#FEDF89' },
+  get due() {
+    return { dot: colors.negative, bg: colors.dangerBg, border: colors.dangerBorder };
+  },
+  get soon() {
+    return { dot: colors.warnDot, bg: colors.warnBg, border: colors.warnBorder };
+  },
 };
 
 /** "דוח רבעון 4/2026 זמין מאז 14/02/2027" / "…יהיה זמין בעוד 5 ימים". No "מ-" before a date: it flips in RTL. */
@@ -53,16 +58,16 @@ export function DueReportsCard({ accounts, compact = false }: { accounts: Accoun
         onPress={() => setOpen((o) => !o)}
         style={[styles.row, { justifyContent: 'flex-start', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: open ? 6 : 12 }]}
       >
-        <Ionicons name={urgent ? 'notifications' : 'time-outline'} size={18} color={urgent ? colors.negative : '#B54708'} />
-        <Text style={{ flex: 1, fontWeight: '700', color: urgent ? colors.negative : '#B54708' }}>
+        <Ionicons name={urgent ? 'notifications' : 'time-outline'} size={18} color={urgent ? colors.negative : colors.warning} />
+        <Text style={{ flex: 1, fontWeight: '700', color: urgent ? colors.negative : colors.warning }}>
           {urgent ? (due === 1 ? 'דוח חדש מחכה להעלאה' : `${due} דוחות חדשים מחכים להעלאה`) : 'דוחות חדשים בקרוב'}
         </Text>
-        {compact ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={urgent ? colors.negative : '#B54708'} /> : null}
+        {compact ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={urgent ? colors.negative : colors.warning} /> : null}
       </Pressable>
       {(open ? shown : []).map((i) => {
         const a = accounts.find((x) => x.id === i.accountId)!;
         return (
-          <View key={i.accountId} style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(16,24,40,0.06)' }]}>
+          <View key={i.accountId} style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.dangerBorder }]}>
             <DueDot status={i.status} />
             <Pressable
               style={{ flex: 1, gap: 2 }}

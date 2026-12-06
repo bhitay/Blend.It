@@ -417,7 +417,7 @@ export default function ImportScreen() {
         {step.items.map((item, i) => (
           <View key={i} style={{ gap: 10, opacity: item.include ? 1 : 0.75 }}>
             {item.unexpected ? (
-              <Card style={{ borderColor: '#FEDF89', backgroundColor: '#FFFAEB', gap: 10 }}>
+              <Card style={{ borderColor: colors.warnBorder, backgroundColor: colors.warnBg, gap: 10 }}>
                 <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
                   <Ionicons name="help-circle" size={20} color={colors.warning} />
                   <Text style={{ flex: 1, fontWeight: '600' }}>
@@ -462,7 +462,7 @@ export default function ImportScreen() {
   return (
     <Screen>
       {step.kind === 'done' ? (
-        <Card style={{ backgroundColor: '#ECFDF3', borderColor: '#ABEFC6' }}>
+        <Card style={{ backgroundColor: colors.goodBg, borderColor: colors.goodBorder }}>
           <Text style={{ color: colors.positive, fontWeight: '600' }}>{step.message}</Text>
         </Card>
       ) : null}
@@ -699,18 +699,18 @@ function AccountPicker({
 
 function Notice({ tone, children }: { tone: 'warning'; children: string }) {
   return (
-    <Card style={[styles.row, { gap: 8, justifyContent: 'flex-start', borderColor: '#FEDF89', backgroundColor: '#FFFAEB' }] as never}>
+    <Card style={[styles.row, { gap: 8, justifyContent: 'flex-start', borderColor: colors.warnBorder, backgroundColor: colors.warnBg }] as never}>
       <Ionicons name={tone} size={20} color={colors.warning} />
       <Text style={{ flex: 1 }}>{children}</Text>
     </Card>
   );
 }
 
-const LEVEL_STYLE = {
-  warn: { border: '#FEDF89', bg: '#FFFAEB', color: colors.warning, icon: 'alert-circle-outline' },
-  good: { border: '#ABEFC6', bg: '#ECFDF3', color: colors.positive, icon: 'checkmark-circle-outline' },
-  info: { border: colors.border, bg: colors.card, color: colors.text, icon: 'information-circle-outline' },
-} as const;
+function levelStyle(level: 'good' | 'warn' | 'info') {
+  if (level === 'warn') return { border: colors.warnBorder, bg: colors.warnBg, color: colors.warning, icon: 'alert-circle-outline' as const };
+  if (level === 'good') return { border: colors.goodBorder, bg: colors.goodBg, color: colors.positive, icon: 'checkmark-circle-outline' as const };
+  return { border: colors.border, bg: colors.card, color: colors.text, icon: 'information-circle-outline' as const };
+}
 
 /** Insights on a file that was not saved. */
 function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Advice; digest: SpendingDigest | null }) {
@@ -718,7 +718,7 @@ function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Ad
   const maxCat = Math.max(1, ...top.map((c) => c.amount));
   return (
     <>
-      <View style={[styles.row, { gap: 8, justifyContent: 'flex-start', backgroundColor: '#F2F4F7', borderRadius: 10, padding: 10 }]}>
+      <View style={[styles.row, { gap: 8, justifyContent: 'flex-start', backgroundColor: colors.subtle, borderRadius: 10, padding: 10 }]}>
         <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
         <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>{`לא נשמר באפליקציה: ${fileName}`}</Text>
       </View>
@@ -748,7 +748,7 @@ function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Ad
                 <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
               </View>
               <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden', flexDirection: 'row' }}>
-                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : '#7CC4BC', borderRadius: 3 }} />
+                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : colors.barSoft, borderRadius: 3 }} />
               </View>
             </View>
           ))}
@@ -768,7 +768,7 @@ function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Ad
 
       {advice.findings.length > 0 ? <SectionTitle>תובנות והמלצות</SectionTitle> : null}
       {advice.findings.map((f, i) => {
-        const st = LEVEL_STYLE[f.level] ?? LEVEL_STYLE.info;
+        const st = levelStyle(f.level);
         return (
           <Card key={f.title + i} style={{ borderColor: st.border, backgroundColor: st.bg, gap: 4 }}>
             <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
