@@ -3,7 +3,8 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, I18nManager, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, isDark } from './ui';
 
@@ -22,18 +23,38 @@ export const TAB_ICONS: Record<string, IconName> = {
 export default function GlassTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const dark = isDark();
+  // The active-tab pill slides between tabs. Tabs share the width equally, so its place is index × width.
+  // The app is RTL (on web, RN-web lays the row out right-to-left but doesn't flip left/right),
+  // so the pill is anchored on the right and moves left.
+  const rtl = Platform.OS === 'web' || I18nManager.isRTL;
+  const PAD = 6;
+  const [tabW, setTabW] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!tabW) return;
+    const to = (rtl ? -1 : 1) * state.index * tabW;
+    if (!placed.current) {
+      x.setValue(to);
+      placed.current = true;
+      return;
+    }
+    Animated.spring(x, { toValue: to, useNativeDriver: Platform.OS !== 'web', speed: 18, bounciness: 6 }).start();
+  }, [state.index, tabW, rtl, x]);
+
   const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(20px) saturate(180%)', WebkitBackdropFilter: 'blur(20px) saturate(180%)' } as object) : {};
 
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom - 6, 10), alignItems: 'center' }}>
       <View
         accessibilityRole="tablist"
+        onLayout={(e) => setTabW((e.nativeEvent.layout.width - PAD * 2) / state.routes.length)}
         style={{
           flexDirection: 'row',
           width: '100%',
           maxWidth: 460,
-          paddingHorizontal: 6,
-          paddingVertical: 6,
+          paddingHorizontal: PAD,
+          paddingVertical: PAD,
           marginHorizontal: 14,
           borderRadius: 32,
           backgroundColor: dark ? 'rgba(44,48,56,0.78)' : 'rgba(255,255,255,0.82)',
@@ -46,6 +67,21 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
           ...glass,
         }}
       >
+        {tabW ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: PAD,
+              bottom: PAD,
+              width: tabW,
+              ...(rtl ? { right: PAD } : { left: PAD }),
+              borderRadius: 26,
+              backgroundColor: dark ? 'rgba(0,0,0,0.45)' : 'rgba(15,110,102,0.10)',
+              transform: [{ translateX: x }],
+            }}
+          />
+        ) : null}
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
@@ -74,7 +110,6 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
                 gap: 2,
                 paddingVertical: 7,
                 borderRadius: 26,
-                backgroundColor: focused ? (dark ? 'rgba(0,0,0,0.45)' : 'rgba(15,110,102,0.10)') : 'transparent',
               }}
             >
               <View>
