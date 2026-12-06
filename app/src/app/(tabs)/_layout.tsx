@@ -1,44 +1,44 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
-import { Text, View, type ColorValue } from 'react-native';
+import { Text, View } from 'react-native';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { colors } from '@/components/ui';
 import { useDueReports } from '@/lib/dueReports';
+import { colorOf } from '@/lib/memberColors';
+import { useHousehold } from '@/lib/session';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-/** The active tab: a soft pill behind a filled icon, and a bold label. Inactive: outline icon only. */
+// Icons only (like Instagram): the active tab has a filled icon, the others an outline, all in
+// the text color. The screen's name is in the header. The last tab is the member's "avatar".
+
 function icon(name: IconName) {
   const outline = `${name}-outline` as IconName;
-  return ({ color, focused }: { color: ColorValue; size: number; focused: boolean }) => (
-    <View
-      style={{
-        width: 56,
-        height: 30,
-        borderRadius: 15,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: focused ? colors.primarySoft : 'transparent',
-      }}
-    >
-      <Ionicons name={focused ? name : outline} color={color as string} size={22} />
-    </View>
-  );
+  return ({ focused }: { focused: boolean }) => <Ionicons name={focused ? name : outline} color={colors.text} size={27} />;
 }
 
-function label(text: string) {
-  return ({ color, focused }: { color: ColorValue; focused: boolean }) => (
-    <Text style={{ color: color as string, fontSize: 11, marginTop: 2, fontWeight: focused ? '800' : '500' }}>{text}</Text>
+/** Settings as a round avatar: the member's initial in their color, with a ring when active. */
+function Avatar({ focused, initial, color }: { focused: boolean; initial: string; color: string }) {
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: focused ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 25, height: 25, borderRadius: 13, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>{initial}</Text>
+      </View>
+    </View>
   );
 }
 
 export default function TabsLayout() {
   const { dueCount } = useDueReports();
+  const { members, userId } = useHousehold();
+  const me = members.find((m) => m.user_id === userId);
+  const initial = (me?.display_name ?? '').trim().charAt(0) || '•';
+  const myColor = colorOf(members, userId);
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
+        tabBarShowLabel: false,
+        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border, borderTopWidth: 0.5 },
         headerTitleAlign: 'center',
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
@@ -46,20 +46,19 @@ export default function TabsLayout() {
         headerRight: () => <PrivacyToggle />,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarLabel: label('דף הבית'), tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="import" options={{ title: 'ייבוא ותובנות', tabBarLabel: label('ייבוא ותובנות'), tabBarIcon: icon('sparkles') }} />
+      <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarAccessibilityLabel: 'דף הבית', tabBarIcon: icon('home') }} />
+      <Tabs.Screen name="import" options={{ title: 'ייבוא ותובנות', tabBarAccessibilityLabel: 'ייבוא ותובנות', tabBarIcon: icon('sparkles') }} />
       <Tabs.Screen
         name="accounts"
         options={{
           title: 'חשבונות',
-          tabBarLabel: label('חשבונות'),
           tabBarIcon: icon('wallet'),
           tabBarBadge: dueCount > 0 ? dueCount : undefined,
           tabBarBadgeStyle: { backgroundColor: '#D92D20', color: '#fff', fontSize: 11 }, // same red in both themes, white stays readable
           tabBarAccessibilityLabel: dueCount === 0 ? 'חשבונות' : dueCount === 1 ? 'חשבונות, דוח אחד לעדכון' : `חשבונות, ${dueCount} דוחות לעדכון`,
         }}
       />
-      <Tabs.Screen name="settings" options={{ title: 'הגדרות', tabBarLabel: label('הגדרות'), tabBarIcon: icon('settings') }} />
+      <Tabs.Screen name="settings" options={{ title: 'הגדרות', tabBarAccessibilityLabel: 'הגדרות', tabBarIcon: ({ focused }) => <Avatar focused={focused} initial={initial} color={myColor} /> }} />
     </Tabs>
   );
 }
