@@ -43,3 +43,10 @@ export function todayISO(): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** "20/11" in the current year, "20/11/25" otherwise: for dense lists. */
+export function formatShortDate(iso: string | null | undefined, today = todayISO()): string {
+  if (!iso) return '—';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return y === today.slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${y.slice(2)}`;
+}
