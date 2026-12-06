@@ -148,6 +148,41 @@ export const categorizeSchema = {
   additionalProperties: false,
 } as const;
 
+/** One-off advice on a file the user did not save ("analyze only"). Text is shown as-is, in Hebrew. */
+export const adviceSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', description: 'what the file is, in Hebrew, e.g. "דוח שנתי – קרן פנסיה" (no names or numbers that identify a person)' },
+    summary: { type: 'string', description: 'two or three plain Hebrew sentences: the bottom line for the family' },
+    figures: {
+      type: 'array',
+      description: 'up to 6 key figures from the file, e.g. דמי ניהול מצבירה → 0.22%',
+      items: {
+        type: 'object',
+        properties: { label: { type: 'string' }, value: { type: 'string' } },
+        required: ['label', 'value'],
+        additionalProperties: false,
+      },
+    },
+    findings: {
+      type: 'array',
+      description: '3 to 6 insights and recommendations, most important first',
+      items: {
+        type: 'object',
+        properties: {
+          level: { type: 'string', enum: ['good', 'warn', 'info'] },
+          title: { type: 'string', description: 'short Hebrew headline' },
+          body: { type: 'string', description: 'one to three Hebrew sentences: what it means and what to do' },
+        },
+        required: ['level', 'title', 'body'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['title', 'summary', 'figures', 'findings'],
+  additionalProperties: false,
+} as const;
+
 /** Number of parameters whose type is a union (type array or anyOf/oneOf), at any depth. */
 export function countUnionParams(schema: unknown): number {
   if (!schema || typeof schema !== 'object') return 0;

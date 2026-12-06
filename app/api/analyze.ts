@@ -8,11 +8,13 @@
 //   table       – first rows of a bank / card Excel export → how to read its columns
 //   document    – a PDF report (pension, study fund, mortgage …) → the figures in it
 //   categorize  – merchant names → category, fixed/variable, transfer
+//   advise      – "analyze only": insights on a file the user does NOT save (a PDF report, or a
+//                 spending digest computed on the device from a bank / card export). Nothing is stored.
 
 import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { createClient } from '@supabase/supabase-js';
-import { categorizeSchema, documentSchema, emptyStringsToNull, scrubReport, tableSchema } from './_schemas';
+import { adviceSchema, categorizeSchema, documentSchema, emptyStringsToNull, scrubReport, tableSchema } from './_schemas';
 
 const MODEL = 'claude-opus-5-5';
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
@@ -44,12 +46,24 @@ const CATEGORIZE_PROMPT = `Categorize each merchant / transaction description fr
   a transfer between the family's own accounts, or a deposit into savings/investments. Use a transfer category for these.
 Return one item per input merchant, with the merchant string copied exactly.`;
 
+const ADVISE_PROMPT = `The user uploaded this file only to get your insights; the app does not save it.
+Act as a careful, independent Israeli personal-finance advisor talking to a family. Write everything in natural, plain Hebrew.
+- Pension / study fund / provident / insurance reports: management fees vs. what is common and negotiable in Israel today
+  (e.g. pension fund fees on balance around 0.1%–0.3% and on deposits around 1%–2%), returns vs. the track's peers, the investment track
+  vs. age and risk, insurance coverage in pension, liquidity dates, deposits that look missing or irregular.
+- Mortgage / loan statements: the mix of tracks, interest rates vs. today's market, indexation risk, whether refinancing (מחזור) may be worth checking.
+- Bank / card spending digests: where the money goes, fixed vs. variable, subscriptions and fees that can be cut, savings rate, anything unusual.
+Be concrete: numbers from the file, and a clear next step for each finding. When unsure, say what to check instead of guessing.
+This is general information, not regulated personal advice: suggest consulting a licensed advisor before big moves, briefly, at most once.
+Privacy: never repeat names of people, employers or agents, ID / account / policy / phone numbers, or addresses.`;
+
 // --- handler -------------------------------------------------------------------
 
 type Body =
   | { task: 'table'; fileName: string; rows: string[][] }
   | { task: 'document'; fileName: string; pdfBase64: string; expected?: string }
-  | { task: 'categorize'; merchants: { name: string; source: string }[] };
+  | { task: 'categorize'; merchants: { name: string; source: string }[] }
+  | { task: 'advise'; fileName: string; pdfBase64?: string; digest?: unknown };
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -178,6 +192,28 @@ export async function POST(request: Request): Promise<Response> {
           'low',
         );
         return json(200, result);
+      }
+      case 'advise': {
+        const fileLine = `File name: ${String(body.fileName ?? '').slice(0, 120)}`;
+        let content: Anthropic.Beta.Messages.BetaContentBlockParam[];
+        if (body.pdfBase64) {
+          content = [
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.pdfBase64 } },
+            { type: 'text', text: `${ADVISE_PROMPT}\n\n${fileLine}` },
+          ];
+        } else if (body.digest && typeof body.digest === 'object') {
+          const digest = JSON.stringify(body.digest).slice(0, 20000);
+          content = [
+            {
+              type: 'text',
+              text: `${ADVISE_PROMPT}\n\nThis is a summary the app computed on the device from a bank / credit-card export (amounts in ILS, expenses positive):\n${digest}\n\n${fileLine}`,
+            },
+          ];
+        } else {
+          return json(400, { error: 'Missing file.' });
+        }
+        const result = await ask(content, adviceSchema, 'high');
+        return json(200, result); // shown once to the user, never stored
       }
       default:
         return json(400, { error: 'Unknown task.' });

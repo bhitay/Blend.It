@@ -19,8 +19,11 @@ import {
   type TableMapping,
 } from '@/lib/importer';
 import {
+  adviseDocument,
+  adviseSpending,
   analyzeDocument,
   analyzeTable,
+  categorizeOnly,
   categorizePending,
   fetchImports,
   REPORT_LABELS,
@@ -31,6 +34,8 @@ import {
 } from '@/lib/imports';
 import { planReport, type PlannedProduct } from '@/lib/reportPlan';
 import { DueReportsCard } from '@/components/DueReports';
+import { MonthlyInsights } from '@/components/MonthlyInsights';
+import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
 
@@ -50,7 +55,11 @@ type Step =
       skipped: number;
     }
   | { kind: 'report'; fileName: string; items: ReviewItem[]; expectedFound: boolean }
-  | { kind: 'done'; message: string };
+  | { kind: 'done'; message: string }
+  /** "Analyze only": insights on a file that was not saved. `data` lets the user save it after all. */
+  | { kind: 'advice'; fileName: string; advice: Advice; digest: SpendingDigest | null; data: ArrayBuffer; isPdf: boolean };
+
+type Mode = 'save' | 'analyze';
 
 /** A product found in a report, with the user's choices for it. */
 type ReviewItem = PlannedProduct & { accountChoice: string; owner: string; newName: string };
@@ -60,6 +69,7 @@ export default function ImportScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [imports, setImports] = useState<ImportRow[]>([]);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const [modeChoice, setMode] = useState<Mode>('save');
   const [error, setError] = useState<string | null>(null);
 
   // Review choices
@@ -73,6 +83,8 @@ export default function ImportScreen() {
   const targetAccount = params.accountId ? accounts.find((a) => a.id === params.accountId) : undefined;
   const expected: AccountKind | null = targetAccount?.kind ?? (params.kind && params.kind in KINDS ? (params.kind as AccountKind) : null);
   const clearTarget = () => router.setParams({ kind: '', accountId: '' });
+  // Uploading for a specific product or account always saves.
+  const mode: Mode = expected ? 'save' : modeChoice;
 
   const reload = useCallback(async () => {
     const [a, i] = await Promise.all([fetchAccounts(household.id), fetchImports(household.id)]);
@@ -109,10 +121,47 @@ export default function ImportScreen() {
       setStep({ kind: 'working', message: 'קורא את הקובץ…' });
       const data: ArrayBuffer = asset.file ? await asset.file.arrayBuffer() : await (await fetch(asset.uri)).arrayBuffer();
       const isPdf = /\.pdf$/i.test(fileName) || asset.mimeType === 'application/pdf';
-      if (isPdf) await handlePdf(fileName, data);
+      if (mode === 'analyze') await analyzeOnly(fileName, data, isPdf);
+      else if (isPdf) await handlePdf(fileName, data);
       else await handleSheet(fileName, data);
     } catch (e) {
       setStep({ kind: 'idle' });
+      setError((e as Error).message);
+    }
+  }
+
+  /** Insights only: nothing is written to the database, the file is not linked to anyone. */
+  async function analyzeOnly(fileName: string, data: ArrayBuffer, isPdf: boolean) {
+    if (isPdf) {
+      if (data.byteLength > MAX_PDF_BYTES) throw new Error('הקובץ גדול מדי (מעל 3MB). נסו להוריד דוח של תקופה קצרה יותר.');
+      setStep({ kind: 'working', message: 'מנתח את הדוח ומכין תובנות… (עד דקה)' });
+      const advice = await adviseDocument(fileName, toBase64(data));
+      setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf });
+      return;
+    }
+    const { mapping, transactions } = await readTransactions(fileName, data);
+    setStep({ kind: 'working', message: 'מסווג את התנועות…' });
+    const source = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
+    const cats = await categorizeOnly(
+      transactions.map((t) => t.description),
+      source === 'credit_card' ? 'card' : 'bank',
+    );
+    const digest = spendingDigest(transactions, (d) => cats.get(d), source);
+    setStep({ kind: 'working', message: 'מכין תובנות והמלצות…' });
+    const advice = await adviseSpending(fileName, digest);
+    setStep({ kind: 'advice', fileName, advice, digest, data, isPdf });
+  }
+
+  /** Changed my mind: save the analyzed file to the accounts after all (the regular flow). */
+  async function saveAfterAll() {
+    if (step.kind !== 'advice') return;
+    const { fileName, data, isPdf } = step;
+    setError(null);
+    try {
+      if (isPdf) await handlePdf(fileName, data);
+      else await handleSheet(fileName, data);
+    } catch (e) {
+      setStep(step);
       setError((e as Error).message);
     }
   }
@@ -133,6 +182,15 @@ export default function ImportScreen() {
   }
 
   async function handleSheet(fileName: string, data: ArrayBuffer) {
+    const { mapping, transactions, skipped, balance } = await readTransactions(fileName, data);
+    const kind: AccountKind = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
+    prepareReview(kind, mapping.institution, mapping.account_hint, mapping.owner_name);
+    setNewName([institutionLabel(mapping.institution) ?? KINDS[kind].label, mapping.account_hint].filter(Boolean).join(' '));
+    setStep({ kind: 'table', fileName, mapping, transactions, balance, skipped });
+  }
+
+  /** Reads the transactions out of a bank / card export (the AI only sees the masked header rows). */
+  async function readTransactions(fileName: string, data: ArrayBuffer) {
     const sheets = readSpreadsheet(data);
     if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
     setStep({ kind: 'working', message: 'מזהה את מבנה הקובץ…' });
@@ -168,11 +226,7 @@ export default function ImportScreen() {
           ? Math.abs(mapping.closing_balance)
           : upcomingCardCharges(transactions, todayISO())
         : (mapping.closing_balance ?? usable[0].result!.lastRunningBalance);
-
-    const kind: AccountKind = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
-    prepareReview(kind, mapping.institution, mapping.account_hint, mapping.owner_name);
-    setNewName([institutionLabel(mapping.institution) ?? KINDS[kind].label, mapping.account_hint].filter(Boolean).join(' '));
-    setStep({ kind: 'table', fileName, mapping, transactions, balance, skipped });
+    return { mapping, transactions, skipped, balance };
   }
 
   /**
@@ -317,6 +371,17 @@ export default function ImportScreen() {
     );
   }
 
+  if (step.kind === 'advice') {
+    return (
+      <Screen>
+        <AdviceView fileName={step.fileName} advice={step.advice} digest={step.digest} />
+        <ErrorText>{error}</ErrorText>
+        <Button title="סיום" onPress={() => setStep({ kind: 'idle' })} />
+        <Button title="בעצם כן לשמור בחשבונות" variant="secondary" onPress={saveAfterAll} />
+      </Screen>
+    );
+  }
+
   if (step.kind === 'table') {
     const kind: AccountKind = step.mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
     return (
@@ -415,6 +480,27 @@ export default function ImportScreen() {
         </Card>
       ) : null}
 
+      {expected ? null : (
+        <View style={{ gap: 8 }}>
+          <Chips
+            options={[
+              { id: 'save', label: 'לשמור בחשבונות' },
+              { id: 'analyze', label: 'רק תובנות, בלי לשמור' },
+            ]}
+            value={mode}
+            onChange={(v) => setMode(v as Mode)}
+          />
+          {mode === 'analyze' ? (
+            <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
+              <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
+              <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>
+                הקובץ נשלח לניתוח AI ומקבלים תובנות והמלצות. הוא לא נשמר באפליקציה, לא משויך לאף אחד ולא משנה את החשבונות שלכם.
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
       <Pressable
         accessibilityRole="button"
         onPress={pick}
@@ -431,9 +517,9 @@ export default function ImportScreen() {
           },
         ]}
       >
-        <Ionicons name="cloud-upload-outline" size={36} color={colors.primary} />
+        <Ionicons name={mode === 'analyze' ? 'sparkles-outline' : 'cloud-upload-outline'} size={36} color={colors.primary} />
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary, textAlign: 'center' }}>
-          {expected ? `העלאת דוח ${KINDS[expected].label}` : 'העלאת קובץ'}
+          {expected ? `העלאת דוח ${KINDS[expected].label}` : mode === 'analyze' ? 'העלאת קובץ לתובנות' : 'העלאת קובץ'}
         </Text>
         <Text style={[styles.muted, { textAlign: 'center' }]}>
           {expected === 'bank' || expected === 'credit_card'
@@ -446,6 +532,8 @@ export default function ImportScreen() {
       <ErrorText>{error}</ErrorText>
 
       {expected ? null : <DueReportsCard accounts={accounts} />}
+
+      {expected ? null : <MonthlyInsights />}
 
       {imports.length > 0 ? (
         <>
@@ -615,5 +703,92 @@ function Notice({ tone, children }: { tone: 'warning'; children: string }) {
       <Ionicons name={tone} size={20} color={colors.warning} />
       <Text style={{ flex: 1 }}>{children}</Text>
     </Card>
+  );
+}
+
+const LEVEL_STYLE = {
+  warn: { border: '#FEDF89', bg: '#FFFAEB', color: colors.warning, icon: 'alert-circle-outline' },
+  good: { border: '#ABEFC6', bg: '#ECFDF3', color: colors.positive, icon: 'checkmark-circle-outline' },
+  info: { border: colors.border, bg: colors.card, color: colors.text, icon: 'information-circle-outline' },
+} as const;
+
+/** Insights on a file that was not saved. */
+function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Advice; digest: SpendingDigest | null }) {
+  const top = digest?.by_category.slice(0, 6) ?? [];
+  const maxCat = Math.max(1, ...top.map((c) => c.amount));
+  return (
+    <>
+      <View style={[styles.row, { gap: 8, justifyContent: 'flex-start', backgroundColor: '#F2F4F7', borderRadius: 10, padding: 10 }]}>
+        <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
+        <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>{`לא נשמר באפליקציה: ${fileName}`}</Text>
+      </View>
+      <Card style={{ gap: 8 }}>
+        <Text style={{ fontSize: 19, fontWeight: '800' }}>{advice.title}</Text>
+        <PrivateText style={{ fontSize: 15, lineHeight: 22 }}>{advice.summary}</PrivateText>
+      </Card>
+
+      {digest ? (
+        <Card>
+          {digest.income > 0 ? (
+            <View style={styles.row}>
+              <QuickStat label="הכנסות" value={digest.income} color={colors.positive} />
+              <QuickStat label="הוצאות" value={digest.expenses} />
+              <QuickStat label="נשאר" value={digest.net} color={digest.net < 0 ? colors.negative : colors.text} />
+            </View>
+          ) : (
+            <QuickStat label={digest.source === 'credit_card' ? 'סה"כ חיובים' : 'הוצאות'} value={digest.expenses} />
+          )}
+          <Text style={[styles.muted, { fontSize: 13 }]}>
+            {`${formatDate(digest.period_from)} עד ${formatDate(digest.period_to)} · ${digest.transactions} תנועות`}
+          </Text>
+          {top.map((c) => (
+            <View key={c.category} style={{ gap: 4 }}>
+              <View style={styles.row}>
+                <Text style={{ flex: 1 }}>{c.category}</Text>
+                <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
+              </View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden', flexDirection: 'row' }}>
+                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : '#7CC4BC', borderRadius: 3 }} />
+              </View>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      {advice.figures.length > 0 ? (
+        <Card style={{ gap: 0, paddingVertical: 4 }}>
+          {advice.figures.map((f, i) => (
+            <View key={f.label + i} style={[styles.row, { paddingVertical: 10 }, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+              <Text style={[styles.muted, { flex: 1 }]}>{f.label}</Text>
+              <PrivateText style={{ fontWeight: '700', flexShrink: 1 }}>{f.value}</PrivateText>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      {advice.findings.length > 0 ? <SectionTitle>תובנות והמלצות</SectionTitle> : null}
+      {advice.findings.map((f, i) => {
+        const st = LEVEL_STYLE[f.level] ?? LEVEL_STYLE.info;
+        return (
+          <Card key={f.title + i} style={{ borderColor: st.border, backgroundColor: st.bg, gap: 4 }}>
+            <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
+              <Ionicons name={st.icon} size={18} color={st.color} />
+              <PrivateText style={{ fontWeight: '700', color: st.color, flex: 1 }}>{f.title}</PrivateText>
+            </View>
+            <PrivateText style={[styles.muted, { fontSize: 14, lineHeight: 20 }]}>{f.body}</PrivateText>
+          </Card>
+        );
+      })}
+      <Text style={[styles.muted, { fontSize: 12 }]}>התובנות נוצרו ב-AI ואינן ייעוץ פיננסי מותאם אישית. לפני החלטה גדולה כדאי להתייעץ עם יועץ מורשה.</Text>
+    </>
+  );
+}
+
+function QuickStat({ label, value, color }: { label: string; value: number; color?: string }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={styles.muted}>{label}</Text>
+      <PrivateText style={{ fontWeight: '800', fontSize: 17, color: color ?? colors.text }}>{formatMoney(value)}</PrivateText>
+    </View>
   );
 }
