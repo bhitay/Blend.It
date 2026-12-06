@@ -318,3 +318,16 @@ export async function adviseDocument(fileName: string, pdfBase64: string): Promi
 export async function adviseSpending(fileName: string, digest: SpendingDigest): Promise<Advice> {
   return analyze<Advice>({ task: 'advise', fileName, digest });
 }
+
+// --- email reminders -------------------------------------------------------------
+
+/** Sends the signed-in member a sample reminder email now (Settings). Returns the address it went to. */
+export async function sendSampleReminder(): Promise<{ sentTo: string; items: number }> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('צריך להתחבר מחדש');
+  const res = await fetch(`${API_BASE}/api/reminders`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error ?? `שגיאת שרת (${res.status})`);
+  return payload;
+}

@@ -2,7 +2,20 @@
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.ts": { "maxDuration": 120 }
+    "api/*.ts": {
+      "maxDuration": 120
+    }
   },
-  "rewrites": [{ "source": "/((?!api/|.*\\.).*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/((?!api/|.*\\.).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/reminders",
+      "schedule": "0 5 * * *"
+    }
+  ]
 }

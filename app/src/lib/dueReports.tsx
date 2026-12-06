@@ -30,11 +30,11 @@ export function DueReportsProvider({ children }: { children: ReactNode }) {
     if (!householdId) return setItems([]);
     try {
       const [accounts, imports] = await Promise.all([fetchAccounts(householdId), fetchImports(householdId)]);
-      setItems(reportsDue(accounts, imports, todayISO()));
+      setItems(reportsDue(accounts, imports, todayISO(), household?.report_frequencies ?? null));
     } catch (e) {
       console.warn('checking due reports failed', e); // keep the last result
     }
-  }, [householdId]);
+  }, [householdId, household?.report_frequencies]);
 
   useEffect(() => {
     refresh();
