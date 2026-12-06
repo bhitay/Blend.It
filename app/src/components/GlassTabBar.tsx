@@ -1,0 +1,110 @@
+// Floating tab bar: a rounded "glass" capsule above the content (blurred, see-through), with the
+// active tab in a pill and its icon and label in the brand color.
+
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, isDark } from './ui';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** Space to leave under scrolling content so the last item isn't hidden behind the bar. */
+export const TAB_BAR_SPACE = 104;
+
+export const TAB_ICONS: Record<string, IconName> = {
+  index: 'home',
+  import: 'sparkles',
+  accounts: 'wallet',
+  settings: 'settings',
+};
+
+export default function GlassTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
+  const dark = isDark();
+  const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(20px) saturate(180%)', WebkitBackdropFilter: 'blur(20px) saturate(180%)' } as object) : {};
+
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom - 6, 10), alignItems: 'center' }}>
+      <View
+        accessibilityRole="tablist"
+        style={{
+          flexDirection: 'row',
+          width: '100%',
+          maxWidth: 460,
+          paddingHorizontal: 6,
+          paddingVertical: 6,
+          marginHorizontal: 14,
+          borderRadius: 32,
+          backgroundColor: dark ? 'rgba(44,48,56,0.78)' : 'rgba(255,255,255,0.82)',
+          borderWidth: 0.5,
+          borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+          shadowColor: '#000',
+          shadowOpacity: dark ? 0.5 : 0.14,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 4 },
+          ...glass,
+        }}
+      >
+        {state.routes.map((route, index) => {
+          const { options } = descriptors[route.key];
+          const focused = state.index === index;
+          const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : (options.title ?? route.name);
+          const name = TAB_ICONS[route.name] ?? 'ellipse';
+          const tint = focused ? colors.primary : colors.text;
+          const badge = options.tabBarBadge;
+
+          const onPress = () => {
+            const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+          };
+
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={options.tabBarAccessibilityLabel ?? options.title ?? label}
+              onPress={onPress}
+              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 2,
+                paddingVertical: 7,
+                borderRadius: 26,
+                backgroundColor: focused ? (dark ? 'rgba(0,0,0,0.45)' : 'rgba(15,110,102,0.10)') : 'transparent',
+              }}
+            >
+              <View>
+                <Ionicons name={focused ? name : (`${name}-outline` as IconName)} size={23} color={tint} />
+                {badge != null ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: -5,
+                      right: -10,
+                      minWidth: 18,
+                      height: 18,
+                      borderRadius: 9,
+                      paddingHorizontal: 4,
+                      backgroundColor: '#D92D20',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{String(badge)}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text numberOfLines={1} style={{ color: tint, fontSize: 11, fontWeight: focused ? '700' : '500' }}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

@@ -71,7 +71,7 @@ export default function Accounts() {
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 104, gap: 16 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         <ErrorText>{saveError}</ErrorText>

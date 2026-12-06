@@ -235,7 +235,8 @@ export function Loading() {
 const makeStyles = () => ({
   text: { color: colors.text, fontSize: 16 },
   screen: { flex: 1, backgroundColor: colors.bg },
-  screenContent: { padding: 16, gap: 16 },
+  // Bottom padding leaves room for the floating tab bar (components/GlassTabBar.tsx).
+  screenContent: { padding: 16, paddingBottom: 104, gap: 16 },
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
