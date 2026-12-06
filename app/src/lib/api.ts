@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { KINDS, type AccountKind } from './accountKinds';
 import { todayISO } from './format';
+import type { Frequency, KindFrequencies } from './reportDue';
 
 export type Household = {
   id: string;
@@ -11,8 +12,17 @@ export type Household = {
   max_members: number;
   /** Catalog headings the family marked "not relevant" (migration 0008). */
   hidden_kinds: AccountKind[];
+  /** Reminder frequency per account kind, for the whole household (migration 0009). */
+  report_frequencies: KindFrequencies | null;
 };
-export type Member = { user_id: string; display_name: string; role: 'owner' | 'member'; color: string | null };
+export type Member = {
+  user_id: string;
+  display_name: string;
+  role: 'owner' | 'member';
+  color: string | null;
+  /** Wants an email when a report is due (migration 0009). */
+  email_reminders?: boolean;
+};
 
 export type Account = {
   id: string;
@@ -84,7 +94,7 @@ export async function fetchHousehold(userId: string): Promise<Household | null> 
   const rows = check(
     await supabase
       .from('household_members')
-      .select('households(id, name, invite_code, invite_open, invite_expires_at, max_members, hidden_kinds)')
+      .select('households(id, name, invite_code, invite_open, invite_expires_at, max_members, hidden_kinds, report_frequencies)')
       .eq('user_id', userId)
       .order('joined_at')
       .limit(1),
@@ -96,7 +106,7 @@ export async function fetchMembers(householdId: string): Promise<Member[]> {
   return check(
     await supabase
       .from('household_members')
-      .select('user_id, display_name, role, color')
+      .select('user_id, display_name, role, color, email_reminders')
       .eq('household_id', householdId)
       .order('joined_at'),
   ) as Member[];
@@ -117,6 +127,18 @@ export async function createInvite(householdId: string): Promise<void> {
 export async function setHiddenKinds(householdId: string, kinds: AccountKind[]): Promise<void> {
   check(await supabase.from('households').update({ hidden_kinds: kinds }).eq('id', householdId));
 }
+
+/** Reminder frequency per kind, for the whole household. Any member may change it. */
+export async function setReportFrequencies(householdId: string, frequencies: KindFrequencies): Promise<void> {
+  check(await supabase.from('households').update({ report_frequencies: frequencies }).eq('id', householdId));
+}
+
+/** The signed-in member's own email-reminder setting. */
+export async function setEmailReminders(householdId: string, userId: string, enabled: boolean): Promise<void> {
+  check(await supabase.from('household_members').update({ email_reminders: enabled }).eq('household_id', householdId).eq('user_id', userId));
+}
+
+export type { Frequency };
 
 /** A member's color (self, or the owner for anyone). null = back to the default. */
 export async function setMemberColor(householdId: string, memberUserId: string, color: string | null): Promise<void> {

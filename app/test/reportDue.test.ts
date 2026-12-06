@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueStatus, nextReport, reportsDue } from '../src/lib/reportDue';
+import { defaultFrequency, dueStatus, nextReport, reportsDue } from '../src/lib/reportDue';
 
 test('quarterly: next quarter, available 45 days after it ends', () => {
   assert.deepEqual(nextReport('2026-09-30', 'quarterly'), { periodEnd: '2026-12-31', availableFrom: '2027-02-14', label: 'דוח רבעון 4/2026' });
@@ -64,4 +64,19 @@ test('accounts: only uploaded ones, latest upload wins, override frequency, most
       ['pol', 'ok', 'yearly'], // 2026 report available 01/03/2027
     ],
   );
+});
+
+test('household frequency per kind; an account setting still wins; bad values ignored', () => {
+  const accounts = [
+    { id: 'p', kind: 'pension' as const },
+    { id: 'm', kind: 'mortgage' as const },
+    { id: 'm2', kind: 'mortgage' as const, details: { report_frequency: 'quarterly' as const } },
+    { id: 'b', kind: 'bank' as const },
+  ];
+  const imports = ['p', 'm', 'm2', 'b'].map((id) => ({ account_id: id, period_end: '2026-06-30', created_at: '2026-07-01' }));
+  const items = reportsDue(accounts, imports, '2026-08-20', { pension: 'yearly', mortgage: 'monthly', bank: 'bogus' as never });
+  const freq = Object.fromEntries(items.map((i) => [i.accountId, i.frequency]));
+  assert.deepEqual(freq, { p: 'yearly', m: 'monthly', m2: 'quarterly', b: 'monthly' });
+  assert.equal(defaultFrequency('pension', { pension: 'none' }), 'none');
+  assert.equal(defaultFrequency('pension', null), 'quarterly');
 });

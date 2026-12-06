@@ -34,8 +34,22 @@ const DEFAULT: Partial<Record<AccountKind, Frequency>> = {
   loan: 'yearly',
 };
 
-export function defaultFrequency(kind: AccountKind): Frequency {
+/** The built-in frequency for a kind of account. */
+export function builtInFrequency(kind: AccountKind): Frequency {
   return DEFAULT[kind] ?? 'none';
+}
+
+/** Kinds that get report reminders at all (the ones the household can tune in Settings). */
+export const REMINDER_KINDS = Object.keys(DEFAULT) as AccountKind[];
+
+/** The household's per-kind setting (households.report_frequencies), else the built-in one. */
+export type KindFrequencies = Partial<Record<AccountKind, Frequency>>;
+
+const VALID: Frequency[] = ['monthly', 'quarterly', 'yearly', 'none'];
+
+export function defaultFrequency(kind: AccountKind, household: KindFrequencies | null | undefined = null): Frequency {
+  const set = household?.[kind];
+  return set && VALID.includes(set) ? set : builtInFrequency(kind);
 }
 
 const GRACE_DAYS: Record<Exclude<Frequency, 'none'>, number> = { monthly: 3, quarterly: 45, yearly: 60 };
@@ -92,10 +106,11 @@ type AccountLike = { id: string; kind: AccountKind; archived?: boolean; details?
 type ImportLike = { account_id: string | null; period_end: string | null; created_at: string };
 
 /**
- * One entry per account that has had at least one upload and has a reminder frequency,
+ * One entry per account that has had at least one upload and has a reminder frequency
+ * (the account's own setting, else the household's setting for its kind, else the built-in one),
  * most urgent first ('due', then 'soon', then 'ok'; earliest date first within each).
  */
-export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today: string): DueItem[] {
+export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today: string, household: KindFrequencies | null = null): DueItem[] {
   const last = new Map<string, string>();
   for (const i of imports) {
     if (!i.account_id) continue;
@@ -106,7 +121,8 @@ export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today
   return accounts
     .filter((a) => !a.archived && last.has(a.id))
     .flatMap((a): DueItem[] => {
-      const frequency = a.details?.report_frequency ?? defaultFrequency(a.kind);
+      const own = a.details?.report_frequency;
+      const frequency = own && VALID.includes(own) ? own : defaultFrequency(a.kind, household);
       const next = nextReport(last.get(a.id)!, frequency);
       if (!next) return [];
       return [{ accountId: a.id, status: dueStatus(next.availableFrom, today), frequency, label: next.label, availableFrom: next.availableFrom, lastPeriodEnd: last.get(a.id)! }];

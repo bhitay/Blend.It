@@ -1,0 +1,204 @@
+// Vercel server function: /api/reminders — email reminders for new reports.
+//
+// GET  – the daily job (Vercel Cron, see vercel.json). Vercel sends "Authorization: Bearer
+//        <CRON_SECRET>"; anything else is refused. For every member who turned on email
+//        reminders: what's due in their household → an email when a report becomes due,
+//        then weekly while it's missing (lib/reminders.ts). reminder_log remembers what was sent.
+// POST – "send a sample email" from Settings: the signed-in member only, right now, with
+//        what's due in their household. Doesn't touch reminder_log.
+//
+// Environment (Vercel → Settings → Environment Variables; never in the code or the chat):
+//   Sending through Gmail (the default here):
+//     GMAIL_USER              – the Gmail address the emails come from
+//     GMAIL_APP_PASSWORD      – a Google "app password" for that account (needs 2-Step Verification),
+//                               never the account's real password
+//   …or through Resend, if the Gmail pair isn't set:
+//     RESEND_API_KEY          – Resend API key
+//     EMAIL_FROM              – e.g. "BlendIt <reminders@your-domain.co.il>" (a domain verified in Resend)
+//   CRON_SECRET               – any long random string; Vercel Cron sends it
+//   SUPABASE_SERVICE_ROLE_KEY – Supabase secret key: the daily job reads every opted-in household
+//   APP_URL (optional)        – the app's address for the links; default: the production URL
+//
+// What goes in an email: account names, which report is missing and links. Never amounts.
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import nodemailer from 'nodemailer';
+import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
+import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+/** Today's date in Israel (the job runs early in the morning UTC). */
+function todayInIsrael(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+}
+
+function appUrl(): string {
+  const explicit = process.env.APP_URL?.trim().replace(/\/$/, '');
+  if (explicit) return explicit;
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  return prod ? `https://${prod}` : '';
+}
+
+function supabaseUrl(): string | null {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  return url ? new URL(url).origin : null;
+}
+
+function admin(): SupabaseClient | null {
+  const url = supabaseUrl();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+const env = (k: string) => process.env[k]?.trim() ?? '';
+const useGmail = () => Boolean(env('GMAIL_USER') && env('GMAIL_APP_PASSWORD'));
+
+function missingConfig(): string | null {
+  const mail = useGmail() ? [] : env('RESEND_API_KEY') ? ['EMAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD'];
+  const missing = [...mail, 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL'].filter((k) => !env(k));
+  return missing.length ? `Missing on the server: ${missing.join(', ')}` : null;
+}
+
+type Email = { subject: string; html: string; text: string };
+
+let gmail: ReturnType<typeof nodemailer.createTransport> | null = null;
+
+async function sendEmail(to: string, email: Email): Promise<void> {
+  if (useGmail()) {
+    // Google's SMTP over TLS, signed in with an app password.
+    gmail ??= nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: env('GMAIL_USER'), pass: env('GMAIL_APP_PASSWORD').replace(/\s+/g, '') } });
+    await gmail.sendMail({ from: { name: 'BlendIt', address: env('GMAIL_USER') }, to, subject: email.subject, html: email.html, text: email.text });
+    return;
+  }
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: email.subject, html: email.html, text: email.text }),
+  });
+  if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+type Member = { user_id: string; household_id: string };
+type AccountRow = { id: string; name: string; kind: string; archived: boolean; details: { report_frequency?: string | null } | null };
+
+/** What's due in one household, with the account names. */
+async function householdDue(db: SupabaseClient, householdId: string, today: string) {
+  const [h, a, i] = await Promise.all([
+    db.from('households').select('report_frequencies').eq('id', householdId).maybeSingle(),
+    db.from('accounts').select('id, name, kind, archived, details').eq('household_id', householdId).eq('archived', false),
+    db.from('imports').select('account_id, period_end, created_at').eq('household_id', householdId).order('created_at', { ascending: false }).limit(500),
+  ]);
+  for (const r of [h, a, i]) if (r.error) throw new Error(r.error.message);
+  const accounts = (a.data ?? []) as AccountRow[];
+  const items = reportsDue(accounts as never, (i.data ?? []) as never, today, (h.data?.report_frequencies ?? {}) as KindFrequencies);
+  const names = new Map(accounts.map((x) => [x.id, x.name]));
+  return { items, names };
+}
+
+function lines(planned: { item: { accountId: string; label: string; availableFrom: string }; isNew: boolean }[], names: Map<string, string>): EmailLine[] {
+  const base = appUrl();
+  return planned.map(({ item, isNew }) => ({
+    accountName: names.get(item.accountId) ?? 'חשבון',
+    label: item.label,
+    availableFrom: item.availableFrom,
+    isNew,
+    url: `${base}/import?accountId=${encodeURIComponent(item.accountId)}`,
+  }));
+}
+
+async function emailOf(db: SupabaseClient, userId: string): Promise<string | null> {
+  const { data, error } = await db.auth.admin.getUserById(userId);
+  if (error) throw new Error(error.message);
+  return data.user?.email ?? null;
+}
+
+// --- daily job -------------------------------------------------------------------
+
+export async function GET(request: Request): Promise<Response> {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return json(401, { error: 'Unauthorized' });
+  const config = missingConfig();
+  if (config) return json(500, { error: config });
+  const db = admin()!;
+  const today = todayInIsrael();
+
+  const { data: members, error } = await db.from('household_members').select('user_id, household_id').eq('email_reminders', true);
+  if (error) return json(500, { error: error.message });
+
+  let sent = 0;
+  let failed = 0;
+  const byHousehold = new Map<string, Member[]>();
+  for (const m of (members ?? []) as Member[]) byHousehold.set(m.household_id, [...(byHousehold.get(m.household_id) ?? []), m]);
+
+  for (const [householdId, list] of byHousehold) {
+    try {
+      const { items, names } = await householdDue(db, householdId, today);
+      if (!items.some((x) => x.status === 'due')) continue;
+      for (const m of list) {
+        try {
+          const log = await db.from('reminder_log').select('account_id, label, last_sent_at').eq('user_id', m.user_id);
+          if (log.error) throw new Error(log.error.message);
+          const plan = planReminder(items, (log.data ?? []) as LogRow[], today);
+          if (!plan.send) continue;
+          const to = await emailOf(db, m.user_id);
+          if (!to) continue;
+          await sendEmail(to, buildReminderEmail(lines(plan.items, names), `${appUrl()}/settings`));
+          const now = new Date().toISOString();
+          const up = await db
+            .from('reminder_log')
+            .upsert(plan.items.map((p) => ({ user_id: m.user_id, account_id: p.item.accountId, label: p.item.label, last_sent_at: now })), {
+              onConflict: 'user_id,account_id,label',
+            });
+          if (up.error) throw new Error(up.error.message);
+          sent++;
+        } catch (e) {
+          failed++;
+          console.error('reminder failed for a member', (e as Error).message);
+        }
+      }
+    } catch (e) {
+      failed += list.length;
+      console.error('reminder failed for a household', (e as Error).message);
+    }
+  }
+  // Counts only: no emails or names in the response or the logs.
+  return json(200, { today, households: byHousehold.size, sent, failed });
+}
+
+// --- sample email from Settings ------------------------------------------------------
+
+export async function POST(request: Request): Promise<Response> {
+  const config = missingConfig();
+  if (config) return json(500, { error: 'התזכורות במייל עוד לא הוגדרו בשרת (חסרים מפתחות ב-Vercel).' });
+  const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) return json(401, { error: 'Not signed in.' });
+
+  // Who is asking: checked with their own token (also enforces two-step and the daily quota).
+  const user = createClient(supabaseUrl()!, process.env.EXPO_PUBLIC_SUPABASE_KEY!.trim(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const quota = await user.rpc('use_api_quota', { daily_limit: 100 });
+  if (quota.error) return json(401, { error: 'Not signed in.' });
+  if (quota.data === 'not_member') return json(403, { error: 'Only household members can use this.' });
+  if (quota.data === 'limit') return json(429, { error: 'הגעתם למכסה היומית. נסו שוב מחר.' });
+  const me = await user.auth.getUser(token);
+  if (me.error || !me.data.user?.email) return json(401, { error: 'Not signed in.' });
+
+  const db = admin()!;
+  const membership = await db.from('household_members').select('household_id').eq('user_id', me.data.user.id).limit(1).maybeSingle();
+  if (membership.error || !membership.data) return json(403, { error: 'Only household members can use this.' });
+
+  try {
+    const { items, names } = await householdDue(db, membership.data.household_id, todayInIsrael());
+    const planned = items.filter((x) => x.status === 'due').map((item) => ({ item, isNew: true }));
+    await sendEmail(me.data.user.email, buildReminderEmail(lines(planned, names), `${appUrl()}/settings`, true));
+    return json(200, { sentTo: me.data.user.email, items: planned.length });
+  } catch (e) {
+    return json(502, { error: `שליחת המייל נכשלה: ${(e as Error).message}` });
+  }
+}

@@ -16,7 +16,7 @@ type NumField = 'monthly_deposit' | 'return_ytd_pct' | 'return_12m_pct' | 'fee_b
 /** Edit an account: name, type, company, owner — and fix figures read from a report. */
 export default function EditAccount() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { members } = useHousehold();
+  const { members, household } = useHousehold();
   const [account, setAccount] = useState<Account | null>(null);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<AccountKind>('bank');
@@ -136,7 +136,7 @@ export default function EditAccount() {
           <SectionTitle>תזכורת לדוח חדש</SectionTitle>
           <Chips
             options={[
-              { id: 'auto', label: `אוטומטי (${FREQUENCY_LABELS[defaultFrequency(kind)]})` },
+              { id: 'auto', label: `ברירת מחדל (${FREQUENCY_LABELS[defaultFrequency(kind, household.report_frequencies)]})` },
               ...(['monthly', 'quarterly', 'yearly', 'none'] as const).map((f) => ({ id: f, label: FREQUENCY_LABELS[f] })),
             ]}
             value={frequency}

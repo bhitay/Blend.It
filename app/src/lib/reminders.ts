@@ -1,0 +1,81 @@
+// Email reminders for new reports. Pure (unit-tested); used by the daily job in api/reminders.ts.
+//
+// Rule: an email on the day a report becomes due, then a weekly reminder while it's still
+// missing. Everything due goes into one email, so a member gets at most one email a day,
+// and usually one a week.
+
+import type { DueItem } from './reportDue';
+
+export const REMIND_EVERY_DAYS = 7;
+
+export type LogRow = { account_id: string; label: string; last_sent_at: string };
+
+export type PlannedItem = { item: DueItem; isNew: boolean };
+
+/**
+ * Whether to email this member today, and what to list. Only items that are already due count.
+ * Sends when something became due since the last email, or the last email about a still-missing
+ * report was a week ago or more.
+ */
+export function planReminder(items: DueItem[], log: LogRow[], today: string): { send: boolean; items: PlannedItem[] } {
+  const due = items.filter((i) => i.status === 'due');
+  const sent = new Map(log.map((r) => [`${r.account_id}|${r.label}`, r.last_sent_at.slice(0, 10)]));
+  const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - REMIND_EVERY_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const planned = due.map((item) => ({ item, isNew: !sent.has(`${item.accountId}|${item.label}`) }));
+  const send = planned.some((p) => p.isNew || sent.get(`${p.item.accountId}|${p.item.label}`)! <= weekAgo);
+  return { send, items: planned };
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const dmy = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
+
+export type EmailLine = { accountName: string; label: string; availableFrom: string; isNew: boolean; url: string };
+
+/** The email: subject, HTML (RTL, works in Gmail / Apple Mail) and plain text. No amounts. */
+export function buildReminderEmail(lines: EmailLine[], settingsUrl: string, sample = false): { subject: string; html: string; text: string } {
+  const n = lines.length;
+  if (n === 0) {
+    // Only for the "send a sample email" button, when nothing is due right now.
+    const msg = 'כרגע אין דוחות שמחכים להעלאה. כשיהיה, יגיע מייל כזה עם קישור להעלאה של כל דוח.';
+    return {
+      subject: 'BlendIt: מייל לדוגמה',
+      html: `<!doctype html><html dir="rtl" lang="he"><body style="font-family:-apple-system,Segoe UI,Arial,sans-serif;background:#F4F5F7;padding:24px 12px;"><div dir="rtl" style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:20px 22px;text-align:right;"><div style="font-size:20px;font-weight:800;color:#14181F;">התזכורות במייל עובדות ✓</div><p style="font-size:15px;color:#344054;">${msg}</p><p style="font-size:12px;color:#98A2B3;">אפשר לכבות אותן ב<a href="${escape(settingsUrl)}" style="color:#0F6E66;">הגדרות</a>.</p></div></body></html>`,
+      text: `התזכורות במייל עובדות.\n${msg}\n\nלכיבוי: ${settingsUrl}`,
+    };
+  }
+  const subject = (sample ? '[לדוגמה] ' : '') + (n === 1 ? `BlendIt: דוח חדש להעלאה – ${lines[0].accountName}` : `BlendIt: ${n} דוחות חדשים להעלאה`);
+  const rows = lines
+    .map(
+      (l) => `
+      <tr>
+        <td style="padding:12px 0;border-bottom:1px solid #E4E7EC;">
+          <div style="font-size:16px;font-weight:700;color:#14181F;">${escape(l.accountName)}${l.isNew ? ' <span style="font-size:12px;font-weight:700;color:#B42318;background:#FEF3F2;border-radius:999px;padding:2px 8px;">חדש</span>' : ''}</div>
+          <div style="font-size:14px;color:#667085;margin-top:2px;">${escape(l.label)} · זמין מאז ${dmy(l.availableFrom)}</div>
+        </td>
+        <td style="padding:12px 0;border-bottom:1px solid #E4E7EC;text-align:left;white-space:nowrap;">
+          <a href="${escape(l.url)}" style="display:inline-block;background:#0F6E66;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:8px 14px;border-radius:10px;">העלאה</a>
+        </td>
+      </tr>`,
+    )
+    .join('');
+  const html = `<!doctype html>
+<html dir="rtl" lang="he"><body style="margin:0;background:#F4F5F7;font-family:-apple-system,Segoe UI,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5F7;padding:24px 12px;" dir="rtl">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;padding:20px 22px;text-align:right;" dir="rtl">
+        <tr><td colspan="2" style="font-size:20px;font-weight:800;color:#14181F;padding-bottom:4px;">${n === 1 ? 'יש דוח חדש להעלאה' : `יש ${n} דוחות חדשים להעלאה`}</td></tr>
+        <tr><td colspan="2" style="font-size:14px;color:#667085;padding-bottom:8px;">מורידים את הדוח מהאתר של החברה, ולוחצים "העלאה" כדי לעדכן את החשבון.</td></tr>
+        ${rows}
+        <tr><td colspan="2" style="font-size:12px;color:#98A2B3;padding-top:16px;">קיבלת את המייל כי ביקשת תזכורות על דוחות חדשים. אפשר לכבות אותן או לשנות את התדירות ב<a href="${escape(settingsUrl)}" style="color:#0F6E66;">הגדרות</a>.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  const text = [
+    n === 1 ? 'יש דוח חדש להעלאה:' : `יש ${n} דוחות חדשים להעלאה:`,
+    ...lines.map((l) => `• ${l.accountName}: ${l.label} (זמין מאז ${dmy(l.availableFrom)}) – ${l.url}`),
+    '',
+    `לכיבוי התזכורות: ${settingsUrl}`,
+  ].join('\n');
+  return { subject, html, text };
+}
