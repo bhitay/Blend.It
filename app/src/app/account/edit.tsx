@@ -4,6 +4,8 @@ import { Button, Card, Chips, ErrorText, Field, Loading, Screen, SectionTitle, T
 import { fetchAccount, updateAccount, type Account, type AccountDetails } from '@/lib/api';
 import { INSTITUTIONS, KIND_ORDER, KINDS, SAVINGS_KINDS, type AccountKind } from '@/lib/accountKinds';
 import { parseAmount } from '@/lib/format';
+import { useDueReports } from '@/lib/dueReports';
+import { defaultFrequency, FREQUENCY_LABELS, type Frequency } from '@/lib/reportDue';
 import { useHousehold } from '@/lib/session';
 
 const JOINT = '__joint__';
@@ -25,6 +27,8 @@ export default function EditAccount() {
   });
   const [liquidity, setLiquidity] = useState('');
   const [product, setProduct] = useState('');
+  const [frequency, setFrequency] = useState<Frequency | 'auto'>('auto');
+  const { refresh: refreshDue } = useDueReports();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +52,7 @@ export default function EditAccount() {
       });
       setLiquidity(d.liquidity_date ? d.liquidity_date.split('-').reverse().join('/') : '');
       setProduct(d.product_name ?? '');
+      setFrequency(d.report_frequency ?? 'auto');
     }, (e) => setError((e as Error).message));
   }, [id]);
 
@@ -79,6 +84,7 @@ export default function EditAccount() {
       details.liquidity_date = null;
     }
     details.product_name = product.trim() || null;
+    details.report_frequency = frequency === 'auto' ? null : frequency;
     const inst = institution.trim();
     setBusy(true);
     try {
@@ -89,6 +95,7 @@ export default function EditAccount() {
         owner_user_id: owner === JOINT ? null : owner,
         details: Object.values(details).some((v) => v != null && !(Array.isArray(v) && v.length === 0)) ? details : null,
       });
+      refreshDue();
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -123,6 +130,20 @@ export default function EditAccount() {
 
       <SectionTitle>סוג</SectionTitle>
       <Chips options={KIND_ORDER.map((k) => ({ id: k, label: KINDS[k].label }))} value={kind} onChange={setKind} />
+
+      {KINDS[kind].report ? (
+        <>
+          <SectionTitle>תזכורת לדוח חדש</SectionTitle>
+          <Chips
+            options={[
+              { id: 'auto', label: `אוטומטי (${FREQUENCY_LABELS[defaultFrequency(kind)]})` },
+              ...(['monthly', 'quarterly', 'yearly', 'none'] as const).map((f) => ({ id: f, label: FREQUENCY_LABELS[f] })),
+            ]}
+            value={frequency}
+            onChange={(v) => setFrequency(v as Frequency | 'auto')}
+          />
+        </>
+      ) : null}
 
       {isSavings || isDebt ? (
         <>

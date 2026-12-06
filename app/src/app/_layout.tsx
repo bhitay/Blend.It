@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button, Card, colors, Loading, Screen, Text, styles } from '@/components/ui';
 import { PrivacyToggle } from '@/components/PrivateText';
 import LockScreen from '@/components/LockScreen';
+import { DueReportsProvider } from '@/lib/dueReports';
 import { PrivacyProvider, usePrivacy } from '@/lib/privacy';
 import { SessionProvider, useSession } from '@/lib/session';
 import { isConfigured } from '@/lib/supabase';
@@ -86,8 +87,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
         <PrivacyProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
+          <DueReportsProvider>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </DueReportsProvider>
         </PrivacyProvider>
       </SessionProvider>
     </SafeAreaProvider>

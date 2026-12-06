@@ -1,0 +1,89 @@
+// "Time to update": accounts whose new report is out (red) or is about to be (amber),
+// each with a button that uploads straight to that account.
+
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import type { Account } from '@/lib/api';
+import { useDueReports } from '@/lib/dueReports';
+import { formatDate, todayISO } from '@/lib/format';
+import type { DueItem, DueStatus } from '@/lib/reportDue';
+import { colors, Text, styles } from './ui';
+
+export const DUE_COLORS: Record<Exclude<DueStatus, 'ok'>, { dot: string; bg: string; border: string }> = {
+  due: { dot: colors.negative, bg: '#FEF3F2', border: '#FECDCA' },
+  soon: { dot: '#F79009', bg: '#FFFAEB', border: '#FEDF89' },
+};
+
+/** "דוח רבעון 4/2026 זמין מאז 14/02/2027" / "…יהיה זמין בעוד 5 ימים". No "מ-" before a date: it flips in RTL. */
+export function dueLine(item: DueItem, today = todayISO()): string {
+  if (item.status === 'due') return `${item.label} זמין מאז ${formatDate(item.availableFrom)}`;
+  const days = Math.round((Date.parse(item.availableFrom) - Date.parse(today)) / 86_400_000);
+  return `${item.label} יהיה זמין ${days <= 1 ? 'מחר' : `בעוד ${days} ימים`}`;
+}
+
+export function DueDot({ status, size = 9 }: { status: DueStatus; size?: number }) {
+  if (status === 'ok') return null;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: DUE_COLORS[status].dot }} />;
+}
+
+export function DueReportsCard({ accounts }: { accounts: Account[] }) {
+  const { items } = useDueReports();
+  const shown = items.filter((i) => i.status !== 'ok' && accounts.some((a) => a.id === i.accountId));
+  if (shown.length === 0) return null;
+  const due = shown.filter((i) => i.status === 'due').length;
+  const urgent = due > 0;
+  return (
+    <View
+      style={{
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: urgent ? DUE_COLORS.due.border : DUE_COLORS.soon.border,
+        backgroundColor: urgent ? DUE_COLORS.due.bg : DUE_COLORS.soon.bg,
+        overflow: 'hidden',
+      }}
+    >
+      <View style={[styles.row, { justifyContent: 'flex-start', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }]}>
+        <Ionicons name={urgent ? 'notifications' : 'time-outline'} size={18} color={urgent ? colors.negative : '#B54708'} />
+        <Text style={{ fontWeight: '700', color: urgent ? colors.negative : '#B54708' }}>
+          {urgent ? (due === 1 ? 'דוח חדש מחכה להעלאה' : `${due} דוחות חדשים מחכים להעלאה`) : 'דוחות חדשים בקרוב'}
+        </Text>
+      </View>
+      {shown.map((i) => {
+        const a = accounts.find((x) => x.id === i.accountId)!;
+        return (
+          <View key={i.accountId} style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(16,24,40,0.06)' }]}>
+            <DueDot status={i.status} />
+            <Pressable
+              style={{ flex: 1, gap: 2 }}
+              onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
+              accessibilityRole="link"
+            >
+              <Text style={{ fontWeight: '600' }}>{a.name}</Text>
+              <Text style={[styles.muted, { fontSize: 13 }]}>{dueLine(i)}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`העלאת דוח ל${a.name}`}
+              onPress={() => router.push({ pathname: '/import', params: { accountId: a.id } })}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                borderRadius: 999,
+                backgroundColor: pressed ? colors.primarySoft : colors.card,
+                borderWidth: 1,
+                borderColor: colors.border,
+              })}
+            >
+              <Ionicons name="cloud-upload-outline" size={16} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>העלאה</Text>
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}

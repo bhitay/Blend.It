@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { dueStatus, nextReport, reportsDue } from '../src/lib/reportDue';
+
+test('quarterly: next quarter, available 45 days after it ends', () => {
+  assert.deepEqual(nextReport('2026-09-30', 'quarterly'), { periodEnd: '2026-12-31', availableFrom: '2027-02-14', label: 'דוח רבעון 4/2026' });
+  assert.equal(nextReport('2026-08-15', 'quarterly')!.periodEnd, '2026-09-30', 'a mid-quarter report: the rest of that quarter');
+  assert.equal(nextReport('2026-12-31', 'quarterly')!.label, 'דוח רבעון 1/2027');
+});
+
+test('monthly: the rest of the month (or the next month), 3 days after it ends', () => {
+  assert.deepEqual(nextReport('2026-11-20', 'monthly'), { periodEnd: '2026-11-30', availableFrom: '2026-12-03', label: 'דוח נובמבר' });
+  assert.deepEqual(nextReport('2026-11-30', 'monthly'), { periodEnd: '2026-12-31', availableFrom: '2027-01-03', label: 'דוח דצמבר' });
+  assert.equal(nextReport('2027-01-31', 'monthly')!.periodEnd, '2027-02-28');
+});
+
+test('yearly: next year, 60 days after it ends; none: no reminder', () => {
+  assert.deepEqual(nextReport('2025-12-31', 'yearly'), { periodEnd: '2026-12-31', availableFrom: '2027-03-01', label: 'דוח שנתי 2026' });
+  assert.equal(nextReport('2026-06-30', 'none'), null);
+});
+
+test('status: soon 10 days before, due from the day', () => {
+  assert.equal(dueStatus('2027-02-14', '2027-02-03'), 'ok');
+  assert.equal(dueStatus('2027-02-14', '2027-02-04'), 'soon');
+  assert.equal(dueStatus('2027-02-14', '2027-02-13'), 'soon');
+  assert.equal(dueStatus('2027-02-14', '2027-02-14'), 'due');
+  assert.equal(dueStatus('2027-02-14', '2027-05-01'), 'due');
+});
+
+test('the period of the last report counts, not the upload date', () => {
+  // Uploaded in January, but the report is for the quarter ending September: December's is already out.
+  const items = reportsDue(
+    [{ id: 's', kind: 'study_fund' }],
+    [{ account_id: 's', period_end: '2026-09-30', created_at: '2027-01-10T08:00:00Z' }],
+    '2027-02-20',
+  );
+  assert.deepEqual(items.map((i) => [i.status, i.label]), [['due', 'דוח רבעון 4/2026']]);
+});
+
+test('accounts: only uploaded ones, latest upload wins, override frequency, most urgent first', () => {
+  const accounts = [
+    { id: 'bank', kind: 'bank' as const },
+    { id: 'pen', kind: 'pension' as const },
+    { id: 'manual', kind: 'study_fund' as const }, // never uploaded
+    { id: 'pol', kind: 'insurance' as const, details: { report_frequency: 'yearly' as const } },
+    { id: 'off', kind: 'provident' as const, details: { report_frequency: 'none' as const } },
+    { id: 'old', kind: 'pension' as const, archived: true },
+  ];
+  const imports = [
+    { account_id: 'bank', period_end: '2026-10-31', created_at: '2026-11-02' },
+    { account_id: 'bank', period_end: '2026-11-30', created_at: '2026-12-02' },
+    { account_id: 'pen', period_end: '2026-09-30', created_at: '2026-11-10' },
+    { account_id: 'pol', period_end: '2026-09-30', created_at: '2026-11-10' },
+    { account_id: 'off', period_end: '2025-03-31', created_at: '2025-05-10' },
+    { account_id: 'old', period_end: '2024-03-31', created_at: '2024-05-10' },
+    { account_id: null, period_end: '2026-01-01', created_at: '2026-01-01' },
+  ];
+  const items = reportsDue(accounts, imports, '2027-02-08');
+  assert.deepEqual(
+    items.map((i) => [i.accountId, i.status, i.frequency]),
+    [
+      ['bank', 'due', 'monthly'], // December's statement, available 03/01
+      ['pen', 'soon', 'quarterly'], // Q4 available 14/02
+      ['pol', 'ok', 'yearly'], // 2026 report available 01/03/2027
+    ],
+  );
+});

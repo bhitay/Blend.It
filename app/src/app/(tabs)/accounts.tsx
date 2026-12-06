@@ -6,12 +6,14 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
 import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
 import { institutionLabel, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { setHiddenKinds, type Account } from '@/lib/api';
 import { buildCatalog, type CatalogKind } from '@/lib/catalog';
+import { useDueReports } from '@/lib/dueReports';
 import { formatDate, formatMoney } from '@/lib/format';
 import { colorOf } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
@@ -51,6 +53,7 @@ export default function Accounts() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         <ErrorText>{saveError}</ErrorText>
+        <DueReportsCard accounts={accounts} />
         {groups.map((g) => (
           <View key={g.id} style={{ gap: 10 }}>
             <Text style={[styles.sectionTitle, { marginTop: 14, marginBottom: 0 }]}>{g.label}</Text>
@@ -218,6 +221,8 @@ function KindCard({
 
 function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]; unlinked: boolean }) {
   const property = a.kind === 'mortgage' ? propertyOfMortgage(accounts, a.id) : null;
+  const due = useDueReports().byAccount(a.id);
+  const flagged = due && due.status !== 'ok' ? due : null;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
@@ -235,11 +240,15 @@ function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]
       <OwnerStripe ownerUserId={a.owner_user_id} />
       <View style={{ flex: 1, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {flagged ? <DueDot status={flagged.status} /> : null}
           <Text style={{ fontWeight: '600', flexShrink: 1 }}>{a.name}</Text>
           {unlinked ? <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="לא הוזנו פרטי הדירה" /> : null}
         </View>
         {property || a.institution ? (
           <Text style={styles.muted}>{[property ? `על ${property.name}` : null, institutionLabel(a.institution)].filter(Boolean).join(' · ')}</Text>
+        ) : null}
+        {flagged ? (
+          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(flagged)}</Text>
         ) : null}
         <OwnerBadge ownerUserId={a.owner_user_id} />
       </View>

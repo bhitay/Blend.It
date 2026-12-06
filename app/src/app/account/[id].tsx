@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
 import { PropertyCard } from '@/components/PropertyCards';
+import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { Button, Card, colors, ErrorText, Field, Loading, Screen, SectionTitle, Text, styles } from '@/components/ui';
@@ -21,6 +22,7 @@ import {
   type Transaction,
 } from '@/lib/api';
 import { institutionLabel, KINDS } from '@/lib/accountKinds';
+import { useDueReports } from '@/lib/dueReports';
 import { formatDate, formatMoney, parseAmount, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
@@ -34,6 +36,8 @@ export default function AccountDetails() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { byAccount } = useDueReports();
+  const due = byAccount(id);
 
   const load = useCallback(async () => {
     try {
@@ -175,10 +179,19 @@ export default function AccountDetails() {
       ) : null}
 
       {KINDS[account.kind].report ? (
-        <Button
-          title="עדכון מדוח חדש"
-          onPress={() => router.push({ pathname: '/import', params: { accountId: account.id } })}
-        />
+        <>
+          {due && due.status !== 'ok' ? (
+            <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
+              <DueDot status={due.status} />
+              <Text style={{ fontWeight: '600', color: due.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(due)}</Text>
+            </View>
+          ) : null}
+          <Button
+            title="עדכון מדוח חדש"
+            variant={due?.status === 'due' ? 'primary' : 'secondary'}
+            onPress={() => router.push({ pathname: '/import', params: { accountId: account.id } })}
+          />
+        </>
       ) : null}
 
       {account.kind !== 'credit_card' ? (

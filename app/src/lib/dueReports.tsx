@@ -1,0 +1,59 @@
+// Which accounts need a new report, shared by the tab badge, the Accounts screen and
+// the account page. Recomputed whenever the app opens or comes back from the background,
+// and after an upload or a change to an account's reminder frequency (refresh()).
+// Runs on the phone: nothing extra is stored or sent anywhere.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { fetchAccounts } from './api';
+import { todayISO } from './format';
+import { fetchImports } from './imports';
+import { reportsDue, type DueItem } from './reportDue';
+import { useSession } from './session';
+
+type DueState = {
+  items: DueItem[];
+  /** Accounts whose new report is already out (the red number). */
+  dueCount: number;
+  byAccount: (accountId: string) => DueItem | undefined;
+  refresh: () => Promise<void>;
+};
+
+const DueContext = createContext<DueState>({ items: [], dueCount: 0, byAccount: () => undefined, refresh: async () => {} });
+
+export function DueReportsProvider({ children }: { children: ReactNode }) {
+  const { household, mfaRequired } = useSession();
+  const householdId = !mfaRequired ? household?.id : undefined;
+  const [items, setItems] = useState<DueItem[]>([]);
+
+  const refresh = useCallback(async () => {
+    if (!householdId) return setItems([]);
+    try {
+      const [accounts, imports] = await Promise.all([fetchAccounts(householdId), fetchImports(householdId)]);
+      setItems(reportsDue(accounts, imports, todayISO()));
+    } catch (e) {
+      console.warn('checking due reports failed', e); // keep the last result
+    }
+  }, [householdId]);
+
+  useEffect(() => {
+    refresh();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
+  const value = useMemo<DueState>(
+    () => ({
+      items,
+      dueCount: items.filter((i) => i.status === 'due').length,
+      byAccount: (id) => items.find((i) => i.accountId === id),
+      refresh,
+    }),
+    [items, refresh],
+  );
+  return <DueContext.Provider value={value}>{children}</DueContext.Provider>;
+}
+
+export const useDueReports = () => useContext(DueContext);
