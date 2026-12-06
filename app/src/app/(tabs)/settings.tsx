@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import InviteCard from '@/components/InviteCard';
 import JoinRequests from '@/components/JoinRequests';
-import { Button, Card, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
+import { Button, Card, Chips, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { removeMember, setMemberColor } from '@/lib/api';
 import { colorOf, PALETTE, takenBy, tint } from '@/lib/memberColors';
 import { useHousehold, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { useTheme, type ThemePref } from '@/lib/theme';
 
 export default function Settings() {
   const { household, members, userId, refreshHousehold } = useHousehold();
@@ -52,6 +53,7 @@ export default function Settings() {
     }
   }
   const { mfaEnabled } = useSession();
+  const theme = useTheme();
 
   return (
     <Screen>
@@ -117,7 +119,7 @@ export default function Settings() {
                           alignItems: 'center',
                           justifyContent: 'center',
                           borderWidth: selected ? 3 : 0,
-                          borderColor: '#fff',
+                          borderColor: colors.card,
                           shadowColor: p.hex,
                           shadowOpacity: selected ? 0.6 : 0,
                           shadowRadius: 4,
@@ -143,6 +145,24 @@ export default function Settings() {
 
       <SectionTitle>הוספת חבר</SectionTitle>
       <InviteCard />
+
+      <SectionTitle>תצוגה</SectionTitle>
+      <Card style={{ gap: 10 }}>
+        <View style={[styles.row, { justifyContent: 'flex-start', gap: 10 }]}>
+          <Ionicons name={theme.dark ? 'moon' : 'sunny-outline'} size={22} color={colors.primary} />
+          <Text style={{ fontWeight: '600', flex: 1 }}>מצב לילה</Text>
+        </View>
+        <Chips
+          options={[
+            { id: 'light', label: 'בהיר' },
+            { id: 'dark', label: 'כהה' },
+            { id: 'system', label: 'לפי הטלפון' },
+          ]}
+          value={theme.pref}
+          onChange={(v) => theme.setPref(v as ThemePref)}
+        />
+        <Text style={[styles.muted, { fontSize: 12 }]}>נשמר במכשיר הזה בלבד. "לפי הטלפון" עובר לכהה כשהטלפון במצב כהה.</Text>
+      </Card>
 
       <SectionTitle>אבטחה</SectionTitle>
       <Pressable accessibilityRole="button" onPress={() => router.push('/mfa-setup')}>

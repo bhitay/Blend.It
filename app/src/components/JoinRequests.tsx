@@ -74,7 +74,7 @@ export default function JoinRequests() {
   }
 
   return (
-    <Card style={{ borderColor: '#FEDF89', backgroundColor: '#FFFAEB' }}>
+    <Card style={{ borderColor: colors.warnBorder, backgroundColor: colors.warnBg }}>
       <View style={styles.row}>
         <Ionicons name="person-add-outline" size={20} color={colors.warning} />
         <Text style={{ flex: 1, fontWeight: '700', color: colors.warning }}>
@@ -82,7 +82,7 @@ export default function JoinRequests() {
         </Text>
       </View>
       {requests.map((r) => (
-        <View key={r.id} style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#FEDF89' }}>
+        <View key={r.id} style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.warnBorder }}>
           <View>
             <Text style={{ fontWeight: '600' }}>{r.display_name}</Text>
             <Text style={[styles.muted, { fontSize: 13 }]}>

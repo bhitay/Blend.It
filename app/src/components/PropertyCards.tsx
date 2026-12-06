@@ -108,7 +108,7 @@ export function PropertyCard({ property, accounts }: { property: Account; accoun
           ))}
       </Card>
       {investment && m.monthlyCashFlow != null && m.monthlyCashFlow < 0 ? (
-        <Card style={{ borderColor: '#FEDF89', backgroundColor: '#FFFAEB', gap: 4 }}>
+        <Card style={{ borderColor: colors.warnBorder, backgroundColor: colors.warnBg, gap: 4 }}>
           <Text style={{ fontWeight: '700', color: colors.warning }}>התזרים מהדירה שלילי</Text>
           <PrivateText style={[styles.muted, { fontSize: 14 }]}>
             {`השכירות לא מכסה את ההוצאות וההחזר. כל חודש יוצאים מהכיס ${formatMoney(-m.monthlyCashFlow)}. זה יכול להיות בסדר אם המטרה היא עליית ערך, אבל כדאי לדעת.`}
@@ -116,7 +116,7 @@ export function PropertyCard({ property, accounts }: { property: Account; accoun
         </Card>
       ) : null}
       {m.ltvPct != null && m.ltvPct > 75 ? (
-        <Card style={{ borderColor: '#FEDF89', backgroundColor: '#FFFAEB', gap: 4 }}>
+        <Card style={{ borderColor: colors.warnBorder, backgroundColor: colors.warnBg, gap: 4 }}>
           <Text style={{ fontWeight: '700', color: colors.warning }}>{`אחוז מימון גבוה: ${m.ltvPct}%`}</Text>
           <Text style={[styles.muted, { fontSize: 14 }]}>
             המשכנתא גבוהה ביחס לשווי הנכס. ירידה במחירים תשחק את ההון העצמי מהר.

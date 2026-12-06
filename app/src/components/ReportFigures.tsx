@@ -80,8 +80,8 @@ export function InsightCard({ insight }: { insight: Insight }) {
   return (
     <Card
       style={{
-        borderColor: warn ? '#FEDF89' : good ? '#ABEFC6' : colors.border,
-        backgroundColor: warn ? '#FFFAEB' : good ? '#ECFDF3' : colors.card,
+        borderColor: warn ? colors.warnBorder : good ? colors.goodBorder : colors.border,
+        backgroundColor: warn ? colors.warnBg : good ? colors.goodBg : colors.card,
         gap: 4,
       }}
     >

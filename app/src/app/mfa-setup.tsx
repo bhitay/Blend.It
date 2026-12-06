@@ -66,7 +66,7 @@ export default function MfaSetup() {
   if (mfaEnabled) {
     return (
       <Screen>
-        <Card style={{ backgroundColor: '#ECFDF3', borderColor: '#ABEFC6' }}>
+        <Card style={{ backgroundColor: colors.goodBg, borderColor: colors.goodBorder }}>
           <Text style={{ fontWeight: '700', color: colors.positive }}>אימות דו-שלבי פעיל</Text>
           <Text style={styles.muted}>בכל התחברות חדשה תתבקשו להזין קוד מאפליקציית האימות.</Text>
         </Card>

@@ -12,8 +12,6 @@ import { OwnerBadge, OwnerStripe } from './Owner';
 import { PrivateText } from './PrivateText';
 import { Card, colors, Text, styles } from './ui';
 
-const BANK = '#E8B4AE';
-
 /** How much of the property is yours (equity) and how much is the bank's (mortgage). */
 export function EquityBar({ value, mortgage }: { value: number | null; mortgage: number }) {
   if (!value || value <= 0) return null;
@@ -23,7 +21,7 @@ export function EquityBar({ value, mortgage }: { value: number | null; mortgage:
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.border }}>
         <View style={{ flex: mine, backgroundColor: colors.primary }} />
-        <View style={{ flex: debt, backgroundColor: BANK }} />
+        <View style={{ flex: debt, backgroundColor: colors.bank }} />
       </View>
       <View style={styles.row}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -32,7 +30,7 @@ export function EquityBar({ value, mortgage }: { value: number | null; mortgage:
         </View>
         {debt > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: BANK }} />
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.bank }} />
             <PrivateText style={[styles.muted, { fontSize: 13 }]}>{`משכנתא ${formatMoney(debt)}`}</PrivateText>
           </View>
         ) : null}
@@ -58,8 +56,8 @@ export function MortgageRow({ mortgage }: { mortgage: Account }) {
       style={({ pressed }) => ({
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#F4D3CF',
-        backgroundColor: pressed ? '#FBEAE8' : '#FDF5F4',
+        borderColor: colors.mortgageLine,
+        backgroundColor: pressed ? colors.mortgagePressed : colors.mortgageBg,
         padding: 12,
         gap: 6,
       })}
@@ -148,7 +146,7 @@ export function PropertyGroupList({ accounts }: { accounts: Account[] }) {
       })}
 
       {loose.map((mg) => (
-        <Card key={mg.id} style={{ gap: 10, borderColor: '#FEDF89' }}>
+        <Card key={mg.id} style={{ gap: 10, borderColor: colors.warnBorder }}>
           <View style={[styles.row, { justifyContent: 'flex-start', gap: 6 }]}>
             <Ionicons name="warning" size={18} color={colors.warning} />
             <Text style={{ color: colors.warning, fontWeight: '700' }}>משכנתא שלא מקושרת לדירה</Text>

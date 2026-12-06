@@ -4,7 +4,7 @@
 import { Platform, View, type ViewStyle } from 'react-native';
 import { ownerColors, tint } from '@/lib/memberColors';
 import { useHousehold } from '@/lib/session';
-import { Text } from './ui';
+import { colors as themeColors, Text } from './ui';
 
 export function useOwnerColors() {
   const { members } = useHousehold();
@@ -58,11 +58,11 @@ export function OwnerBadge({ ownerUserId }: { ownerUserId: string | null }) {
         {colors.map((c, i) => (
           <View
             key={c + i}
-            style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c, marginStart: i > 0 ? -3 : 0, borderWidth: 1, borderColor: '#fff' }}
+            style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c, marginStart: i > 0 ? -3 : 0, borderWidth: 1, borderColor: themeColors.card }}
           />
         ))}
       </View>
-      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.length === 1 ? colors[0] : '#344054' }}>{label}</Text>
+      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.length === 1 ? colors[0] : themeColors.secondaryText }}>{label}</Text>
     </View>
   );
 }

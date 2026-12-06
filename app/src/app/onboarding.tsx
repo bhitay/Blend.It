@@ -103,7 +103,7 @@ export default function Onboarding() {
   return (
     <Screen>
       {request?.status === 'rejected' ? (
-        <Card style={{ backgroundColor: '#FEF3F2', borderColor: '#FECDCA' }}>
+        <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }}>
           <Text style={{ color: colors.negative, fontWeight: '600' }}>בקשת ההצטרפות האחרונה נדחתה.</Text>
           <Text style={styles.muted}>אם זו טעות, בקשו ממנהל משק הבית קוד חדש ונסו שוב.</Text>
         </Card>

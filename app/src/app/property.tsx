@@ -220,7 +220,7 @@ export default function PropertyScreen() {
                   onPress={() => setLinked((l) => (on ? l.filter((x) => x !== m.id) : [...l, m.id]))}
                   style={[styles.chip, on && styles.chipActive]}
                 >
-                  <PrivateText style={[styles.chipText, on && { color: '#fff' }]}>
+                  <PrivateText style={[styles.chipText, on && { color: colors.onPrimary }]}>
                     {`${m.name}${m.balance != null ? ` · ${formatMoney(m.balance)}` : ''}`}
                   </PrivateText>
                 </Pressable>

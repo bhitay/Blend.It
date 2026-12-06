@@ -1,6 +1,6 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { I18nManager, Platform } from 'react-native';
+import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button, Card, colors, Loading, Screen, Text, styles } from '@/components/ui';
 import { PrivacyToggle } from '@/components/PrivateText';
@@ -8,6 +8,7 @@ import LockScreen from '@/components/LockScreen';
 import { DueReportsProvider } from '@/lib/dueReports';
 import { PrivacyProvider, usePrivacy } from '@/lib/privacy';
 import { SessionProvider, useSession } from '@/lib/session';
+import { ThemeProvider } from '@/lib/theme';
 import { isConfigured } from '@/lib/supabase';
 import NotConfigured from '@/components/NotConfigured';
 
@@ -82,14 +83,33 @@ function LoadFailed({ message, onRetry }: { message: string; onRetry: () => Prom
   );
 }
 
+/** Tab bar, headers and screen backgrounds drawn by the navigator, in the app's palette. */
+function navigationTheme(dark: boolean) {
+  const base = dark ? DarkTheme : DefaultTheme;
+  return {
+    ...base,
+    dark,
+    colors: { ...base.colors, primary: colors.primary, background: colors.bg, card: colors.card, text: colors.text, border: colors.border, notification: colors.negative },
+  };
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
         <PrivacyProvider>
           <DueReportsProvider>
-            <StatusBar style="dark" />
-            <RootNavigator />
+            <ThemeProvider>
+              {(dark) => (
+                // Remounting on a theme change redraws every screen in the new colors.
+                <View key={dark ? 'dark' : 'light'} style={{ flex: 1, backgroundColor: colors.bg }}>
+                  <StatusBar style={dark ? 'light' : 'dark'} />
+                  <NavigationTheme value={navigationTheme(dark)}>
+                    <RootNavigator />
+                  </NavigationTheme>
+                </View>
+              )}
+            </ThemeProvider>
           </DueReportsProvider>
         </PrivacyProvider>
       </SessionProvider>

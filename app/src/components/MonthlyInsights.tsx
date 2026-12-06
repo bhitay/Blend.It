@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Card, Chips, colors, ErrorText, SectionTitle, Text, styles } from '@/components/ui';
+import { InsightCounts, InsightList, toPoints, type InsightItem } from '@/components/InsightList';
 import { fetchAccounts, type Account } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { fetchMonthlyTotals, fetchTransactionsSince, type CategorizedTransaction, type MonthlyCategoryTotal } from '@/lib/imports';
@@ -78,6 +79,8 @@ export function MonthlyInsights() {
     [totals, txns, accounts, selected],
   );
 
+  const items: InsightItem[] = insights.map((i) => ({ level: i.level, title: i.title, points: toPoints(i.body) }));
+
   if (!totals) return error ? <ErrorText>{error}</ErrorText> : <ActivityIndicator color={colors.primary} />;
 
   if (!selected || !summary) {
@@ -111,7 +114,7 @@ export function MonthlyInsights() {
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.border }}>
             <View style={{ flex: summary.fixed, backgroundColor: colors.primary }} />
-            <View style={{ flex: summary.variable, backgroundColor: '#7CC4BC' }} />
+            <View style={{ flex: summary.variable, backgroundColor: colors.barSoft }} />
           </View>
           <View style={styles.row}>
             <PrivateText style={[styles.muted, { fontSize: 13 }]}>קבועות {formatMoney(summary.fixed)}</PrivateText>
@@ -122,22 +125,13 @@ export function MonthlyInsights() {
     </Card>
 
     {insights.length > 0 ? (
-      <>
-        <SectionTitle>תובנות והמלצות</SectionTitle>
-        {insights.map((i) => (
-          <Card
-            key={i.title}
-            style={{
-              borderColor: i.level === 'warn' ? '#FEDF89' : i.level === 'good' ? '#ABEFC6' : colors.border,
-              backgroundColor: i.level === 'warn' ? '#FFFAEB' : i.level === 'good' ? '#ECFDF3' : colors.card,
-              gap: 4,
-            }}
-          >
-            <PrivateText style={{ fontWeight: '700', color: i.level === 'warn' ? colors.warning : i.level === 'good' ? colors.positive : colors.text }}>{i.title}</PrivateText>
-            <PrivateText style={[styles.muted, { fontSize: 14 }]}>{i.body}</PrivateText>
-          </Card>
-        ))}
-      </>
+      <View style={{ gap: 10 }}>
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          <SectionTitle>תובנות והמלצות</SectionTitle>
+          <InsightCounts items={items} />
+        </View>
+        <InsightList items={items} />
+      </View>
     ) : null}
 
     <SectionTitle>לאן הלך הכסף</SectionTitle>
@@ -152,7 +146,7 @@ export function MonthlyInsights() {
             <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
           </View>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden', flexDirection: 'row' }}>
-            <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.isFixed ? colors.primary : '#7CC4BC' }} />
+            <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.isFixed ? colors.primary : colors.barSoft }} />
           </View>
         </View>
       ))}

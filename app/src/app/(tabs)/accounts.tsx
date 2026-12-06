@@ -10,28 +10,34 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
-import { colors, ErrorText, Loading, Text, styles } from '@/components/ui';
+import { colors, ErrorText, isDark, Loading, Text, styles } from '@/components/ui';
 import { institutionLabel, KINDS, type AccountGroup, type AccountKind } from '@/lib/accountKinds';
 import { setHiddenKinds, type Account, type Member } from '@/lib/api';
 import { buildCatalog, type CatalogGroup, type CatalogKind } from '@/lib/catalog';
 import { useDueReports } from '@/lib/dueReports';
 import { formatMoney, formatShortDate } from '@/lib/format';
-import { colorOf } from '@/lib/memberColors';
+import { colorOf, tint } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-const GROUP_STYLE: Record<AccountGroup, { icon: IconName; color: string; bg: string }> = {
-  cash: { icon: 'wallet-outline', color: '#2563EB', bg: '#E0EAFF' },
-  pension: { icon: 'leaf-outline', color: '#15803D', bg: '#DCFAE6' },
-  study: { icon: 'school-outline', color: '#B45309', bg: '#FEF0C7' },
-  provident: { icon: 'library-outline', color: '#7C3AED', bg: '#F4EBFF' },
-  investments: { icon: 'trending-up-outline', color: '#0E7490', bg: '#CFF9FE' },
-  property: { icon: 'home-outline', color: '#BE123C', bg: '#FFE4E8' },
-  debts: { icon: 'card-outline', color: '#B42318', bg: '#FEE4E2' },
+/** Icon tile per group: [icon, color & tile in light mode, color in dark mode (tile = a tint of it)]. */
+const GROUP_STYLE: Record<AccountGroup, { icon: IconName; light: [string, string]; dark: string }> = {
+  cash: { icon: 'wallet-outline', light: ['#2563EB', '#E0EAFF'], dark: '#7AA7FF' },
+  pension: { icon: 'leaf-outline', light: ['#15803D', '#DCFAE6'], dark: '#4ADE80' },
+  study: { icon: 'school-outline', light: ['#B45309', '#FEF0C7'], dark: '#FBBF24' },
+  provident: { icon: 'library-outline', light: ['#7C3AED', '#F4EBFF'], dark: '#B794F6' },
+  investments: { icon: 'trending-up-outline', light: ['#0E7490', '#CFF9FE'], dark: '#22D3EE' },
+  property: { icon: 'home-outline', light: ['#BE123C', '#FFE4E8'], dark: '#FB7185' },
+  debts: { icon: 'card-outline', light: ['#B42318', '#FEE4E2'], dark: '#F97066' },
 };
+
+function groupStyle(id: AccountGroup) {
+  const g = GROUP_STYLE[id];
+  return isDark() ? { icon: g.icon, color: g.dark, bg: tint(g.dark, 0.16) } : { icon: g.icon, color: g.light[0], bg: g.light[1] };
+}
 
 export default function Accounts() {
   const { household, members, refreshHousehold } = useHousehold();
@@ -143,7 +149,7 @@ function GroupCard({
   members: Member[];
   onAdd: (k: AccountKind) => void;
 }) {
-  const style = GROUP_STYLE[group.id];
+  const style = groupStyle(group.id);
   const inGroup = accounts.filter((a) => KINDS[a.kind].group === group.id);
   const total = inGroup.reduce((s, a) => s + a.signed_balance, 0);
   const filled = group.kinds.filter((k) => k.accounts.length > 0 || k.missing.length > 0);
@@ -160,7 +166,7 @@ function GroupCard({
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: colors.border,
-        shadowColor: '#101828',
+        shadowColor: colors.shadow,
         shadowOpacity: 0.05,
         shadowRadius: 6,
         shadowOffset: { width: 0, height: 2 },
@@ -196,7 +202,7 @@ function GroupCard({
               backgroundColor: pressed ? colors.primary : colors.primarySoft,
             })}
           >
-            {({ pressed }) => <Ionicons name="add" size={20} color={pressed ? '#fff' : colors.primary} />}
+            {({ pressed }) => <Ionicons name="add" size={20} color={pressed ? colors.onPrimary : colors.primary} />}
           </Pressable>
         ) : null}
       </View>
@@ -242,12 +248,12 @@ function AddChip({ label, onPress }: { label: string; onPress: () => void }) {
         borderRadius: 999,
         borderWidth: 1,
         borderStyle: 'dashed',
-        borderColor: pressed ? colors.primary : '#98A2B3',
+        borderColor: pressed ? colors.primary : colors.dashed,
         backgroundColor: pressed ? colors.primarySoft : 'transparent',
       })}
     >
       <Ionicons name="add" size={16} color={colors.primary} />
-      <Text style={{ fontSize: 14, color: '#344054' }}>{label}</Text>
+      <Text style={{ fontSize: 14, color: colors.secondaryText }}>{label}</Text>
     </Pressable>
   );
 }
@@ -272,8 +278,8 @@ function KindSection({
   return (
     <View>
       {showHeading ? (
-        <View style={[styles.row, { paddingHorizontal: 16, paddingVertical: 7, backgroundColor: '#F9FAFB', borderTopWidth: 1, borderTopColor: colors.border }]}>
-          <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#475467' }}>{info.heading}</Text>
+        <View style={[styles.row, { paddingHorizontal: 16, paddingVertical: 7, backgroundColor: colors.subheaderBg, borderTopWidth: 1, borderTopColor: colors.border }]}>
+          <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: colors.subheaderText }}>{info.heading}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={`הוספה ל${info.heading}`} onPress={onAdd} hitSlop={8} style={[styles.row, { gap: 2 }]}>
             <Ionicons name="add" size={16} color={colors.primary} />
             <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>הוספה</Text>
@@ -324,11 +330,11 @@ function NestedMortgageRow({ m }: { m: Account }) {
       onPress={() => router.push({ pathname: '/account/[id]', params: { id: m.id } })}
       style={({ pressed }) => [
         styles.row,
-        { gap: 10, paddingVertical: 10, paddingEnd: 14, paddingStart: 30, backgroundColor: pressed ? '#FBEAE8' : '#FDF5F4' },
+        { gap: 10, paddingVertical: 10, paddingEnd: 14, paddingStart: 30, backgroundColor: pressed ? colors.mortgagePressed : colors.mortgageBg },
       ]}
     >
       {/* RN-web doesn't flip logical insets, so use `right` there (the start edge in RTL). */}
-      <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#F4D3CF', ...(Platform.OS === 'web' ? { right: 22 } : { start: 22 }) }} />
+      <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.mortgageLine, ...(Platform.OS === 'web' ? { right: 22 } : { start: 22 }) }} />
       <Ionicons name="business-outline" size={16} color={colors.negative} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -336,7 +342,7 @@ function NestedMortgageRow({ m }: { m: Account }) {
           <Text style={{ fontWeight: '600', fontSize: 14, flexShrink: 1 }}>{m.name}</Text>
         </View>
         {flagged ? (
-          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(flagged)}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : colors.warning }}>{dueLine(flagged)}</Text>
         ) : monthly != null ? (
           <PrivateText style={[styles.muted, { fontSize: 12 }]}>{`החזר ${formatMoney(monthly)} לחודש`}</PrivateText>
         ) : null}
@@ -344,7 +350,7 @@ function NestedMortgageRow({ m }: { m: Account }) {
       <PrivateText style={{ fontWeight: '700', color: colors.negative, fontSize: 14 }}>
         {m.balance == null ? '—' : formatMoney(-Math.abs(m.balance))}
       </PrivateText>
-      <Ionicons name="chevron-back" size={16} color="#98A2B3" />
+      <Ionicons name="chevron-back" size={16} color={colors.dashed} />
     </Pressable>
   );
 }
@@ -380,7 +386,7 @@ function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]
           <Text style={styles.muted}>{[property ? `על ${property.name}` : null, institutionLabel(a.institution)].filter(Boolean).join(' · ')}</Text>
         ) : null}
         {flagged ? (
-          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(flagged)}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : colors.warning }}>{dueLine(flagged)}</Text>
         ) : null}
         <OwnerBadge ownerUserId={a.owner_user_id} />
       </View>
@@ -391,7 +397,7 @@ function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]
         <Text style={[styles.muted, { fontSize: 12 }]}>{formatShortDate(a.balance_as_of)}</Text>
       </View>
       {/* "Opens": every account row leads to its details. */}
-      <Ionicons name="chevron-back" size={18} color="#98A2B3" />
+      <Ionicons name="chevron-back" size={18} color={colors.dashed} />
     </Pressable>
   );
 }

@@ -33,7 +33,7 @@ export default function TabsLayout() {
           title: 'חשבונות',
           tabBarIcon: icon('wallet-outline'),
           tabBarBadge: dueCount > 0 ? dueCount : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.negative, color: '#fff', fontSize: 11 },
+          tabBarBadgeStyle: { backgroundColor: '#D92D20', color: '#fff', fontSize: 11 }, // same red in both themes, white stays readable
           tabBarAccessibilityLabel: dueCount === 0 ? 'חשבונות' : dueCount === 1 ? 'חשבונות, דוח אחד לעדכון' : `חשבונות, ${dueCount} דוחות לעדכון`,
         }}
       />

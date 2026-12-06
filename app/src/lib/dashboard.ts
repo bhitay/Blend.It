@@ -26,6 +26,15 @@ export const GROUP_CHART_COLORS: Record<Exclude<AccountGroup, 'debts'>, string> 
   investments: '#EE7FAC',
   property: '#008A17',
 };
+/** The same hues stepped for the dark surface (validated against #171B22). */
+export const GROUP_CHART_COLORS_DARK: typeof GROUP_CHART_COLORS = {
+  cash: '#338CED',
+  pension: '#E76624',
+  study: '#00A888',
+  provident: '#D28E05',
+  investments: '#E24D8B',
+  property: '#0AAC23',
+};
 export const SHARED_COLOR = '#98A2B3';
 
 export type MonthPoint = { month: string; label: string; endDate: string; value: number };
@@ -126,14 +135,15 @@ export function changesBetween(accounts: AccountLike[], snapshots: SnapshotRow[]
 export type Part = { id: string; label: string; value: number; share: number; color: string };
 
 /** Assets (not debts) split by group, largest first; colors stay fixed per group. */
-export function assetAllocation(accounts: AccountLike[]): Part[] {
+export function assetAllocation(accounts: AccountLike[], dark = false): Part[] {
+  const palette = dark ? GROUP_CHART_COLORS_DARK : GROUP_CHART_COLORS;
   const assets = accounts.filter((a) => !a.is_liability && a.signed_balance > 0);
   const total = assets.reduce((s, a) => s + a.signed_balance, 0);
   if (total <= 0) return [];
   return GROUPS.filter((g) => g.id !== 'debts')
     .map((g) => {
       const value = assets.filter((a) => KINDS[a.kind].group === g.id).reduce((s, a) => s + a.signed_balance, 0);
-      return { id: g.id, label: g.label, value, share: value / total, color: GROUP_CHART_COLORS[g.id as keyof typeof GROUP_CHART_COLORS] };
+      return { id: g.id, label: g.label, value, share: value / total, color: palette[g.id as keyof typeof palette] };
     })
     .filter((p) => p.value > 0)
     .sort((a, b) => b.value - a.value);

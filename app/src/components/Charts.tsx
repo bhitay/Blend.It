@@ -11,7 +11,6 @@ import { HEBREW_MONTHS_FULL, inkOn, type AccountChange, type MonthPoint, type Pa
 import { formatMoney } from '@/lib/format';
 
 const CHART_H = 96;
-const BAR_DIM = '#B7D7D3'; // the app's teal, de-emphasized: past months
 const pct = (share: number) => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`);
 
 /** Net worth at each month end; tap a month to see its value and what moved. The selected month is highlighted. */
@@ -81,7 +80,7 @@ export function NetWorthTrend({
                   right: 0,
                   height: h,
                   ...(up ? { bottom: zeroY } : { bottom: zeroY - h }),
-                  backgroundColor: active ? colors.primary : BAR_DIM,
+                  backgroundColor: active ? colors.primary : colors.barDim, // past months: the app's teal, de-emphasized
                   borderTopLeftRadius: up ? 4 : 0,
                   borderTopRightRadius: up ? 4 : 0,
                   borderBottomLeftRadius: up ? 0 : 4,
@@ -122,7 +121,7 @@ function MonthChanges({ title, changes, showAll, onShowAll }: { title: string; c
   const rows = changes ? (showAll ? changes : changes.slice(0, FIRST_ROWS)) : [];
   const more = changes ? changes.length - rows.length : 0;
   return (
-    <View style={{ backgroundColor: '#F2F4F7', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 2, marginTop: 4 }}>
+    <View style={{ backgroundColor: colors.subtle, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 2, marginTop: 4 }}>
       <Text style={{ fontWeight: '700', fontSize: 14, marginBottom: 2 }}>{title}</Text>
       {changes == null ? (
         <Text style={[styles.muted, { fontSize: 13 }]}>זה החודש הראשון עם נתונים, אין למה להשוות.</Text>

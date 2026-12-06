@@ -2,8 +2,8 @@ import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, type Account } from '@/lib/api';
 import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
@@ -36,6 +36,7 @@ import { planReport, type PlannedProduct } from '@/lib/reportPlan';
 import { DueReportsCard } from '@/components/DueReports';
 import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
+import { InsightCounts, InsightList, type InsightItem } from '@/components/InsightList';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
 
@@ -57,9 +58,11 @@ type Step =
   | { kind: 'report'; fileName: string; items: ReviewItem[]; expectedFound: boolean }
   | { kind: 'done'; message: string }
   /** "Analyze only": insights on a file that was not saved. `data` lets the user save it after all. */
-  | { kind: 'advice'; fileName: string; advice: Advice; digest: SpendingDigest | null; data: ArrayBuffer; isPdf: boolean };
+  | { kind: 'advice'; fileName: string; advice: Advice; digest: SpendingDigest | null; data: ArrayBuffer; isPdf: boolean; saved: boolean };
 
 type Mode = 'save' | 'analyze';
+/** The file that was just saved, kept in memory so the user can ask for AI insights on it. */
+type SavedFile = { fileName: string; data: ArrayBuffer; isPdf: boolean };
 
 /** A product found in a report, with the user's choices for it. */
 type ReviewItem = PlannedProduct & { accountChoice: string; owner: string; newName: string };
@@ -70,6 +73,7 @@ export default function ImportScreen() {
   const [imports, setImports] = useState<ImportRow[]>([]);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [modeChoice, setMode] = useState<Mode>('save');
+  const lastFile = useRef<SavedFile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Review choices
@@ -121,6 +125,7 @@ export default function ImportScreen() {
       setStep({ kind: 'working', message: 'קורא את הקובץ…' });
       const data: ArrayBuffer = asset.file ? await asset.file.arrayBuffer() : await (await fetch(asset.uri)).arrayBuffer();
       const isPdf = /\.pdf$/i.test(fileName) || asset.mimeType === 'application/pdf';
+      lastFile.current = mode === 'save' ? { fileName, data, isPdf } : null;
       if (mode === 'analyze') await analyzeOnly(fileName, data, isPdf);
       else if (isPdf) await handlePdf(fileName, data);
       else await handleSheet(fileName, data);
@@ -131,12 +136,12 @@ export default function ImportScreen() {
   }
 
   /** Insights only: nothing is written to the database, the file is not linked to anyone. */
-  async function analyzeOnly(fileName: string, data: ArrayBuffer, isPdf: boolean) {
+  async function analyzeOnly(fileName: string, data: ArrayBuffer, isPdf: boolean, saved = false) {
     if (isPdf) {
       if (data.byteLength > MAX_PDF_BYTES) throw new Error('הקובץ גדול מדי (מעל 3MB). נסו להוריד דוח של תקופה קצרה יותר.');
       setStep({ kind: 'working', message: 'מנתח את הדוח ומכין תובנות… (עד דקה)' });
       const advice = await adviseDocument(fileName, toBase64(data));
-      setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf });
+      setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf, saved });
       return;
     }
     const { mapping, transactions } = await readTransactions(fileName, data);
@@ -149,13 +154,14 @@ export default function ImportScreen() {
     const digest = spendingDigest(transactions, (d) => cats.get(d), source);
     setStep({ kind: 'working', message: 'מכין תובנות והמלצות…' });
     const advice = await adviseSpending(fileName, digest);
-    setStep({ kind: 'advice', fileName, advice, digest, data, isPdf });
+    setStep({ kind: 'advice', fileName, advice, digest, data, isPdf, saved });
   }
 
   /** Changed my mind: save the analyzed file to the accounts after all (the regular flow). */
   async function saveAfterAll() {
     if (step.kind !== 'advice') return;
     const { fileName, data, isPdf } = step;
+    lastFile.current = { fileName, data, isPdf };
     setError(null);
     try {
       if (isPdf) await handlePdf(fileName, data);
@@ -374,10 +380,10 @@ export default function ImportScreen() {
   if (step.kind === 'advice') {
     return (
       <Screen>
-        <AdviceView fileName={step.fileName} advice={step.advice} digest={step.digest} />
+        <AdviceView fileName={step.fileName} advice={step.advice} digest={step.digest} saved={step.saved} />
         <ErrorText>{error}</ErrorText>
         <Button title="סיום" onPress={() => setStep({ kind: 'idle' })} />
-        <Button title="בעצם כן לשמור בחשבונות" variant="secondary" onPress={saveAfterAll} />
+        {step.saved ? null : <Button title="בעצם כן לשמור בחשבונות" variant="secondary" onPress={saveAfterAll} />}
       </Screen>
     );
   }
@@ -417,7 +423,7 @@ export default function ImportScreen() {
         {step.items.map((item, i) => (
           <View key={i} style={{ gap: 10, opacity: item.include ? 1 : 0.75 }}>
             {item.unexpected ? (
-              <Card style={{ borderColor: '#FEDF89', backgroundColor: '#FFFAEB', gap: 10 }}>
+              <Card style={{ borderColor: colors.warnBorder, backgroundColor: colors.warnBg, gap: 10 }}>
                 <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
                   <Ionicons name="help-circle" size={20} color={colors.warning} />
                   <Text style={{ flex: 1, fontWeight: '600' }}>
@@ -462,8 +468,25 @@ export default function ImportScreen() {
   return (
     <Screen>
       {step.kind === 'done' ? (
-        <Card style={{ backgroundColor: '#ECFDF3', borderColor: '#ABEFC6' }}>
+        <Card style={{ backgroundColor: colors.goodBg, borderColor: colors.goodBorder }}>
           <Text style={{ color: colors.positive, fontWeight: '600' }}>{step.message}</Text>
+          {lastFile.current ? (
+            <Button
+              title="תובנות AI על הקובץ"
+              variant="secondary"
+              onPress={async () => {
+                const f = lastFile.current;
+                if (!f) return;
+                setError(null);
+                try {
+                  await analyzeOnly(f.fileName, f.data, f.isPdf, true);
+                } catch (e) {
+                  setStep({ kind: 'done', message: step.message });
+                  setError((e as Error).message);
+                }
+              }}
+            />
+          ) : null}
         </Card>
       ) : null}
 
@@ -480,26 +503,7 @@ export default function ImportScreen() {
         </Card>
       ) : null}
 
-      {expected ? null : (
-        <View style={{ gap: 8 }}>
-          <Chips
-            options={[
-              { id: 'save', label: 'לשמור בחשבונות' },
-              { id: 'analyze', label: 'רק תובנות, בלי לשמור' },
-            ]}
-            value={mode}
-            onChange={(v) => setMode(v as Mode)}
-          />
-          {mode === 'analyze' ? (
-            <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
-              <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
-              <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>
-                הקובץ נשלח לניתוח AI ומקבלים תובנות והמלצות. הוא לא נשמר באפליקציה, לא משויך לאף אחד ולא משנה את החשבונות שלכם.
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      )}
+      {expected ? null : <ModePicker mode={mode} onChange={setMode} />}
 
       <Pressable
         accessibilityRole="button"
@@ -699,96 +703,179 @@ function AccountPicker({
 
 function Notice({ tone, children }: { tone: 'warning'; children: string }) {
   return (
-    <Card style={[styles.row, { gap: 8, justifyContent: 'flex-start', borderColor: '#FEDF89', backgroundColor: '#FFFAEB' }] as never}>
+    <Card style={[styles.row, { gap: 8, justifyContent: 'flex-start', borderColor: colors.warnBorder, backgroundColor: colors.warnBg }] as never}>
       <Ionicons name={tone} size={20} color={colors.warning} />
       <Text style={{ flex: 1 }}>{children}</Text>
     </Card>
   );
 }
 
-const LEVEL_STYLE = {
-  warn: { border: '#FEDF89', bg: '#FFFAEB', color: colors.warning, icon: 'alert-circle-outline' },
-  good: { border: '#ABEFC6', bg: '#ECFDF3', color: colors.positive, icon: 'checkmark-circle-outline' },
-  info: { border: colors.border, bg: colors.card, color: colors.text, icon: 'information-circle-outline' },
-} as const;
-
-/** Insights on a file that was not saved. */
-function AdviceView({ fileName, advice, digest }: { fileName: string; advice: Advice; digest: SpendingDigest | null }) {
-  const top = digest?.by_category.slice(0, 6) ?? [];
+/** Insights on a file: header with the bottom line, key figures as tiles, then grouped bullets. */
+function AdviceView({ fileName, advice, digest, saved }: { fileName: string; advice: Advice; digest: SpendingDigest | null; saved: boolean }) {
+  const top = digest?.by_category.slice(0, 5) ?? [];
   const maxCat = Math.max(1, ...top.map((c) => c.amount));
+  const items: InsightItem[] = advice.findings.map((f) => ({ level: f.level, title: f.title, points: f.points ?? [], action: f.action }));
   return (
     <>
-      <View style={[styles.row, { gap: 8, justifyContent: 'flex-start', backgroundColor: '#F2F4F7', borderRadius: 10, padding: 10 }]}>
-        <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
-        <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>{`לא נשמר באפליקציה: ${fileName}`}</Text>
-      </View>
-      <Card style={{ gap: 8 }}>
-        <Text style={{ fontSize: 19, fontWeight: '800' }}>{advice.title}</Text>
-        <PrivateText style={{ fontSize: 15, lineHeight: 22 }}>{advice.summary}</PrivateText>
+      <Card style={{ gap: 10 }}>
+        <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
+          <Ionicons name="sparkles" size={18} color={colors.primary} />
+          <Text style={{ fontSize: 19, fontWeight: '800', flex: 1 }}>{advice.title}</Text>
+        </View>
+        <PrivateText style={{ fontSize: 15, lineHeight: 22, color: colors.secondaryText }}>{advice.summary}</PrivateText>
+        <InsightCounts items={items} />
+        <View style={[styles.row, { gap: 6, justifyContent: 'flex-start' }]}>
+          <Ionicons name={saved ? 'checkmark-done-outline' : 'eye-off-outline'} size={14} color={colors.muted} />
+          <Text style={[styles.muted, { fontSize: 12, flex: 1 }]} numberOfLines={1}>
+            {saved ? `נשמר בחשבונות: ${fileName}` : `לא נשמר באפליקציה: ${fileName}`}
+          </Text>
+        </View>
       </Card>
 
-      {digest ? (
-        <Card>
-          {digest.income > 0 ? (
-            <View style={styles.row}>
-              <QuickStat label="הכנסות" value={digest.income} color={colors.positive} />
-              <QuickStat label="הוצאות" value={digest.expenses} />
-              <QuickStat label="נשאר" value={digest.net} color={digest.net < 0 ? colors.negative : colors.text} />
+      {advice.figures.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {advice.figures.map((f, i) => (
+            <View key={f.label + i} style={{ flexBasis: '47%', flexGrow: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 2 }}>
+              <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={2}>
+                {f.label}
+              </Text>
+              <PrivateText style={{ fontSize: 18, fontWeight: '800' }}>{f.value}</PrivateText>
             </View>
-          ) : (
-            <QuickStat label={digest.source === 'credit_card' ? 'סה"כ חיובים' : 'הוצאות'} value={digest.expenses} />
-          )}
-          <Text style={[styles.muted, { fontSize: 13 }]}>
-            {`${formatDate(digest.period_from)} עד ${formatDate(digest.period_to)} · ${digest.transactions} תנועות`}
-          </Text>
+          ))}
+        </View>
+      ) : null}
+
+      {digest && top.length > 0 ? (
+        <Card style={{ gap: 10 }}>
+          <View style={styles.row}>
+            <Text style={{ fontWeight: '700' }}>{digest.source === 'credit_card' ? 'לאן הלכו החיובים' : 'לאן הלך הכסף'}</Text>
+            <PrivateText style={{ fontWeight: '800' }}>{formatMoney(digest.expenses)}</PrivateText>
+          </View>
           {top.map((c) => (
             <View key={c.category} style={{ gap: 4 }}>
               <View style={styles.row}>
-                <Text style={{ flex: 1 }}>{c.category}</Text>
-                <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
+                <Text style={{ flex: 1, fontSize: 14 }}>{c.category}</Text>
+                <Text style={{ fontSize: 12, color: colors.muted }}>{`${Math.round(c.share * 100)}%`}</Text>
+                <PrivateText style={{ fontWeight: '600', fontSize: 14, minWidth: 80, textAlign: 'left' }}>{formatMoney(c.amount)}</PrivateText>
               </View>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden', flexDirection: 'row' }}>
-                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : '#7CC4BC', borderRadius: 3 }} />
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.subtle, overflow: 'hidden', flexDirection: 'row' }}>
+                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : colors.barSoft, borderRadius: 3 }} />
               </View>
             </View>
           ))}
+          <Text style={[styles.muted, { fontSize: 12 }]}>
+            {`${formatDate(digest.period_from)} עד ${formatDate(digest.period_to)} · ${digest.transactions} תנועות${digest.income > 0 ? ` · הכנסות ${formatMoney(digest.income)}` : ''}`}
+          </Text>
         </Card>
       ) : null}
 
-      {advice.figures.length > 0 ? (
-        <Card style={{ gap: 0, paddingVertical: 4 }}>
-          {advice.figures.map((f, i) => (
-            <View key={f.label + i} style={[styles.row, { paddingVertical: 10 }, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
-              <Text style={[styles.muted, { flex: 1 }]}>{f.label}</Text>
-              <PrivateText style={{ fontWeight: '700', flexShrink: 1 }}>{f.value}</PrivateText>
-            </View>
-          ))}
-        </Card>
-      ) : null}
-
-      {advice.findings.length > 0 ? <SectionTitle>תובנות והמלצות</SectionTitle> : null}
-      {advice.findings.map((f, i) => {
-        const st = LEVEL_STYLE[f.level] ?? LEVEL_STYLE.info;
-        return (
-          <Card key={f.title + i} style={{ borderColor: st.border, backgroundColor: st.bg, gap: 4 }}>
-            <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
-              <Ionicons name={st.icon} size={18} color={st.color} />
-              <PrivateText style={{ fontWeight: '700', color: st.color, flex: 1 }}>{f.title}</PrivateText>
-            </View>
-            <PrivateText style={[styles.muted, { fontSize: 14, lineHeight: 20 }]}>{f.body}</PrivateText>
-          </Card>
-        );
-      })}
-      <Text style={[styles.muted, { fontSize: 12 }]}>התובנות נוצרו ב-AI ואינן ייעוץ פיננסי מותאם אישית. לפני החלטה גדולה כדאי להתייעץ עם יועץ מורשה.</Text>
+      <InsightList items={items} />
+      <Text style={[styles.muted, { fontSize: 12 }]}>נוצר ב-AI. זה מידע כללי ולא ייעוץ פיננסי אישי.</Text>
     </>
   );
 }
 
-function QuickStat({ label, value, color }: { label: string; value: number; color?: string }) {
+const MODES: { id: Mode; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'save', label: 'לשמור בחשבונות', hint: 'הנתונים נכנסים לחשבון ומתעדכנים באפליקציה', icon: 'cloud-upload-outline' },
+  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'sparkles-outline' },
+];
+
+/** What happens to the uploaded file: a dropdown, with an explanation of "insights only" behind the "!" icon. */
+function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
+  const current = MODES.find((m) => m.id === mode)!;
+
+  const infoButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="מה זה רק לתובנות?"
+      onPress={() => setInfo(true)}
+      hitSlop={10}
+      style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+    >
+      <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+    </Pressable>
+  );
+
   return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <Text style={styles.muted}>{label}</Text>
-      <PrivateText style={{ fontWeight: '800', fontSize: 17, color: color ?? colors.text }}>{formatMoney(value)}</PrivateText>
+    <View style={{ gap: 6 }}>
+      <Text style={[styles.label, { color: colors.muted }]}>מה לעשות עם הקובץ?</Text>
+      <View style={{ borderWidth: 1, borderColor: open ? colors.primary : colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: 'hidden' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`מה לעשות עם הקובץ: ${current.label}`}
+          onPress={() => setOpen(!open)}
+          style={({ pressed }) => [styles.row, { paddingHorizontal: 14, paddingVertical: 12, gap: 10, backgroundColor: pressed ? colors.subtle : colors.card }]}
+        >
+          <Ionicons name={current.icon} size={20} color={colors.primary} />
+          <Text style={{ fontWeight: '700' }}>{current.label}</Text>
+          {current.id === 'analyze' ? infoButton : null}
+          <View style={{ flex: 1 }} />
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        </Pressable>
+        {open
+          ? MODES.map((m) => {
+              const selected = m.id === mode;
+              return (
+                <Pressable
+                  key={m.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    onChange(m.id);
+                    setOpen(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.row,
+                    { paddingHorizontal: 14, paddingVertical: 11, gap: 10, borderTopWidth: 1, borderTopColor: colors.border },
+                    { backgroundColor: pressed ? colors.subtle : selected ? colors.primarySoft : colors.card },
+                  ]}
+                >
+                  <Ionicons name={m.icon} size={20} color={selected ? colors.primary : colors.muted} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontWeight: selected ? '700' : '500' }}>{m.label}</Text>
+                      {m.id === 'analyze' ? infoButton : null}
+                    </View>
+                    <Text style={{ fontSize: 12, color: colors.muted }}>{m.hint}</Text>
+                  </View>
+                  {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })
+          : null}
+      </View>
+
+      <Modal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
+        <Pressable
+          accessibilityLabel="סגירה"
+          onPress={() => setInfo(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}
+        >
+          {/* Tapping inside the card doesn't close it. */}
+          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>מה זה "רק לתובנות"?</Text>
+            </View>
+            {[
+              ['eye-off-outline', 'הקובץ לא נשמר באפליקציה ולא משויך לאף אחד.'],
+              ['wallet-outline', 'החשבונות, היתרות והשווי הנקי לא משתנים.'],
+              ['sparkles-outline', 'מקבלים תובנות והמלצות AI על הקובץ: מה טוב ומה כדאי לשפר.'],
+              ['shield-checkmark-outline', 'ב-Excel התנועות נשארות בטלפון. ל-AI נשלח רק סיכום, ומספרים ארוכים מוסתרים.'],
+              ['swap-horizontal-outline', 'אהבתם? אפשר לשמור את הקובץ בחשבונות מתוך מסך התובנות.'],
+            ].map(([icon, text]) => (
+              <View key={text} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                <Ionicons name={icon as keyof typeof Ionicons.glyphMap} size={18} color={colors.muted} style={{ marginTop: 1 }} />
+                <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: colors.secondaryText }}>{text}</Text>
+              </View>
+            ))}
+            <Button title="הבנתי" onPress={() => setInfo(false)} />
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }

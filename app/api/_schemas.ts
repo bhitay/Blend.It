@@ -148,15 +148,15 @@ export const categorizeSchema = {
   additionalProperties: false,
 } as const;
 
-/** One-off advice on a file the user did not save ("analyze only"). Text is shown as-is, in Hebrew. */
+/** AI insights on a file ("analyze only", or on demand after saving). Short Hebrew text, shown as-is. */
 export const adviceSchema = {
   type: 'object',
   properties: {
-    title: { type: 'string', description: 'what the file is, in Hebrew, e.g. "דוח שנתי – קרן פנסיה" (no names or numbers that identify a person)' },
-    summary: { type: 'string', description: 'two or three plain Hebrew sentences: the bottom line for the family' },
+    title: { type: 'string', description: 'what the file is, 2–5 Hebrew words, e.g. "קרן פנסיה – דוח שנתי" (no names or identifying numbers)' },
+    summary: { type: 'string', description: 'the bottom line in ONE short Hebrew sentence, at most 18 words' },
     figures: {
       type: 'array',
-      description: 'up to 6 key figures from the file, e.g. דמי ניהול מצבירה → 0.22%',
+      description: 'up to 6 key figures from the file; short label (2–4 words) and a short value, e.g. "דמי ניהול מצבירה" → "0.22%"',
       items: {
         type: 'object',
         properties: { label: { type: 'string' }, value: { type: 'string' } },
@@ -166,15 +166,20 @@ export const adviceSchema = {
     },
     findings: {
       type: 'array',
-      description: '3 to 6 insights and recommendations, most important first',
+      description: '3 to 7 findings, most important first. Include what is good, not only what to improve.',
       items: {
         type: 'object',
         properties: {
-          level: { type: 'string', enum: ['good', 'warn', 'info'] },
-          title: { type: 'string', description: 'short Hebrew headline' },
-          body: { type: 'string', description: 'one to three Hebrew sentences: what it means and what to do' },
+          level: { type: 'string', enum: ['warn', 'good', 'info'], description: 'warn = worth improving, good = a strength, info = good to know' },
+          title: { type: 'string', description: 'headline, 2–6 Hebrew words' },
+          points: {
+            type: 'array',
+            description: '1 to 3 short bullet points, each at most 14 words, with the numbers that matter. No full paragraphs.',
+            items: { type: 'string' },
+          },
+          action: { type: 'string', description: 'for warn: the next step in at most 12 words, starting with a verb. Empty string otherwise.' },
         },
-        required: ['level', 'title', 'body'],
+        required: ['level', 'title', 'points', 'action'],
         additionalProperties: false,
       },
     },
