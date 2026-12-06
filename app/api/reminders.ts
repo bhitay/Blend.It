@@ -57,9 +57,13 @@ function admin(): SupabaseClient | null {
 const env = (k: string) => process.env[k]?.trim() ?? '';
 const useGmail = () => Boolean(env('GMAIL_USER') && env('GMAIL_APP_PASSWORD'));
 
+function missingNames(): string[] {
+  const mail = env('RESEND_API_KEY') && !env('GMAIL_USER') && !env('GMAIL_APP_PASSWORD') ? ['EMAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD'];
+  return [...mail, 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_KEY'].filter((k) => !env(k));
+}
+
 function missingConfig(): string | null {
-  const mail = useGmail() ? [] : env('RESEND_API_KEY') ? ['EMAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD'];
-  const missing = [...mail, 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL'].filter((k) => !env(k));
+  const missing = missingNames();
   return missing.length ? `Missing on the server: ${missing.join(', ')}` : null;
 }
 
@@ -172,8 +176,9 @@ export async function GET(request: Request): Promise<Response> {
 // --- sample email from Settings ------------------------------------------------------
 
 export async function POST(request: Request): Promise<Response> {
-  const config = missingConfig();
-  if (config) return json(500, { error: 'התזכורות במייל עוד לא הוגדרו בשרת (חסרים מפתחות ב-Vercel).' });
+  // Names only (never values), so it's clear what to add in Vercel.
+  const missing = missingNames();
+  if (missing.length) return json(500, { error: `חסר ב-Vercel (Environment Variables, ואז Redeploy): ${missing.join(', ')}` });
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return json(401, { error: 'Not signed in.' });
 
