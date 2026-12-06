@@ -119,5 +119,13 @@ export type Advice = {
   title: string;
   summary: string;
   figures: { label: string; value: string }[];
-  findings: { level: 'good' | 'warn' | 'info'; title: string; body: string }[];
+  findings: { level: 'good' | 'warn' | 'info'; title: string; points: string[]; action: string | null }[];
 };
+
+/** A paragraph → short bullets, one per sentence (for the rule-based insights). */
+export function toPoints(body: string): string[] {
+  return body
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}

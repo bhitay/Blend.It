@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { spendingDigest, type MerchantCategory } from '../src/lib/quickInsights';
+import { spendingDigest, toPoints, type MerchantCategory } from '../src/lib/quickInsights';
 
 const cats: Record<string, MerchantCategory> = {
   'שופרסל דיל': { category: 'מזון וסופר', is_fixed: false, is_transfer: false },
@@ -41,4 +41,9 @@ test('spending digest: income, spending by category, transfers apart, refunds re
 test('spending digest masks long numbers in merchant names', () => {
   const d = spendingDigest([{ date: '2026-11-01', amount: -100, description: 'העברה לחשבון 123456789' }], () => undefined, 'bank');
   assert.equal(d.top_merchants[0].merchant, 'העברה לחשבון •••6789');
+});
+
+test('a paragraph becomes one bullet per sentence; decimals and percents stay intact', () => {
+  assert.deepEqual(toPoints('יעד מקובל הוא לפחות 10%–20%. כדאי לבדוק את 0.5% מהצבירה.'), ['יעד מקובל הוא לפחות 10%–20%.', 'כדאי לבדוק את 0.5% מהצבירה.']);
+  assert.deepEqual(toPoints('משפט אחד בלי נקודה'), ['משפט אחד בלי נקודה']);
 });

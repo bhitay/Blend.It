@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Card, Chips, colors, ErrorText, SectionTitle, Text, styles } from '@/components/ui';
+import { InsightCounts, InsightList, toPoints, type InsightItem } from '@/components/InsightList';
 import { fetchAccounts, type Account } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { fetchMonthlyTotals, fetchTransactionsSince, type CategorizedTransaction, type MonthlyCategoryTotal } from '@/lib/imports';
@@ -78,6 +79,8 @@ export function MonthlyInsights() {
     [totals, txns, accounts, selected],
   );
 
+  const items: InsightItem[] = insights.map((i) => ({ level: i.level, title: i.title, points: toPoints(i.body) }));
+
   if (!totals) return error ? <ErrorText>{error}</ErrorText> : <ActivityIndicator color={colors.primary} />;
 
   if (!selected || !summary) {
@@ -122,22 +125,13 @@ export function MonthlyInsights() {
     </Card>
 
     {insights.length > 0 ? (
-      <>
-        <SectionTitle>תובנות והמלצות</SectionTitle>
-        {insights.map((i) => (
-          <Card
-            key={i.title}
-            style={{
-              borderColor: i.level === 'warn' ? colors.warnBorder : i.level === 'good' ? colors.goodBorder : colors.border,
-              backgroundColor: i.level === 'warn' ? colors.warnBg : i.level === 'good' ? colors.goodBg : colors.card,
-              gap: 4,
-            }}
-          >
-            <PrivateText style={{ fontWeight: '700', color: i.level === 'warn' ? colors.warning : i.level === 'good' ? colors.positive : colors.text }}>{i.title}</PrivateText>
-            <PrivateText style={[styles.muted, { fontSize: 14 }]}>{i.body}</PrivateText>
-          </Card>
-        ))}
-      </>
+      <View style={{ gap: 10 }}>
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          <SectionTitle>תובנות והמלצות</SectionTitle>
+          <InsightCounts items={items} />
+        </View>
+        <InsightList items={items} />
+      </View>
     ) : null}
 
     <SectionTitle>לאן הלך הכסף</SectionTitle>
