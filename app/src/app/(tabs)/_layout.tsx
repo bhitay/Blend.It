@@ -26,8 +26,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarIcon: icon('home-outline') }} />
-      <Tabs.Screen name="insights" options={{ title: 'תובנות', tabBarIcon: icon('bulb-outline') }} />
-      <Tabs.Screen name="import" options={{ title: 'ייבוא', tabBarIcon: icon('cloud-upload-outline') }} />
+      <Tabs.Screen name="import" options={{ title: 'ייבוא ותובנות', tabBarLabel: 'ייבוא ותובנות', tabBarIcon: icon('sparkles-outline') }} />
       <Tabs.Screen
         name="accounts"
         options={{

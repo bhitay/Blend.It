@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  categorizeSchema, countUnionParams, documentSchema, emptyStringsToNull, MAX_UNION_PARAMS, tableSchema,
+  adviceSchema, categorizeSchema, countUnionParams, documentSchema, emptyStringsToNull, MAX_UNION_PARAMS, tableSchema,
 } from '../api/_schemas';
 
 test('every schema stays under the API limit for union-typed parameters', () => {
-  for (const [name, schema] of Object.entries({ tableSchema, documentSchema, categorizeSchema })) {
+  for (const [name, schema] of Object.entries({ tableSchema, documentSchema, categorizeSchema, adviceSchema })) {
     const n = countUnionParams(schema);
     assert.ok(n <= MAX_UNION_PARAMS, `${name} has ${n} union parameters (limit ${MAX_UNION_PARAMS})`);
   }

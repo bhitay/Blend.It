@@ -1,6 +1,7 @@
 import type { AccountKind } from './accountKinds';
 import { supabase } from './supabase';
 import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type TableMapping } from './importer';
+import type { Advice, SpendingDigest } from './quickInsights';
 
 // Same origin on web (Vercel serves the app and /api). A native build sets EXPO_PUBLIC_API_URL.
 const API_BASE = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
@@ -282,4 +283,38 @@ export async function fetchTransactionsSince(householdId: string, fromDate: stri
       .limit(5000),
   ) as unknown as CategorizedTransaction[];
   return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
+// --- analyze only (nothing is saved) -----------------------------------------------
+
+/** Categories for merchant names, without saving rules (for "analyze only"). Names go out masked. */
+export async function categorizeOnly(
+  descriptions: string[],
+  source: 'bank' | 'card',
+): Promise<Map<string, { category: string; is_fixed: boolean; is_transfer: boolean }>> {
+  const byMasked = new Map<string, string[]>();
+  for (const d of new Set(descriptions)) {
+    const masked = maskIdentifiers(d);
+    byMasked.set(masked, [...(byMasked.get(masked) ?? []), d]);
+  }
+  const names = [...byMasked.keys()];
+  const out = new Map<string, { category: string; is_fixed: boolean; is_transfer: boolean }>();
+  for (let i = 0; i < names.length && i < 600; i += 150) {
+    const { items } = await analyze<{ items: { merchant: string; category: string; is_fixed: boolean; is_transfer: boolean }[] }>({
+      task: 'categorize',
+      merchants: names.slice(i, i + 150).map((name) => ({ name, source })),
+    });
+    for (const it of items) for (const original of byMasked.get(it.merchant) ?? []) out.set(original, it);
+  }
+  return out;
+}
+
+/** AI insights on a PDF report the user does not save. */
+export async function adviseDocument(fileName: string, pdfBase64: string): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName, pdfBase64 });
+}
+
+/** AI insights on a spending digest computed on the device (the transactions themselves are not sent). */
+export async function adviseSpending(fileName: string, digest: SpendingDigest): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName, digest });
 }
