@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, type Account } from '@/lib/api';
 import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
@@ -503,26 +503,7 @@ export default function ImportScreen() {
         </Card>
       ) : null}
 
-      {expected ? null : (
-        <View style={{ gap: 8 }}>
-          <Chips
-            options={[
-              { id: 'save', label: 'לשמור בחשבונות' },
-              { id: 'analyze', label: 'רק תובנות, בלי לשמור' },
-            ]}
-            value={mode}
-            onChange={(v) => setMode(v as Mode)}
-          />
-          {mode === 'analyze' ? (
-            <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
-              <Ionicons name="eye-off-outline" size={16} color={colors.muted} />
-              <Text style={[styles.muted, { fontSize: 13, flex: 1 }]}>
-                הקובץ נשלח לניתוח AI ומקבלים תובנות והמלצות. הוא לא נשמר באפליקציה, לא משויך לאף אחד ולא משנה את החשבונות שלכם.
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      )}
+      {expected ? null : <ModePicker mode={mode} onChange={setMode} />}
 
       <Pressable
         accessibilityRole="button"
@@ -791,5 +772,110 @@ function AdviceView({ fileName, advice, digest, saved }: { fileName: string; adv
       <InsightList items={items} />
       <Text style={[styles.muted, { fontSize: 12 }]}>נוצר ב-AI. זה מידע כללי ולא ייעוץ פיננסי אישי.</Text>
     </>
+  );
+}
+
+const MODES: { id: Mode; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'save', label: 'לשמור בחשבונות', hint: 'הנתונים נכנסים לחשבון ומתעדכנים באפליקציה', icon: 'cloud-upload-outline' },
+  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'sparkles-outline' },
+];
+
+/** What happens to the uploaded file: a dropdown, with an explanation of "insights only" behind the "!" icon. */
+function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
+  const current = MODES.find((m) => m.id === mode)!;
+
+  const infoButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="מה זה רק לתובנות?"
+      onPress={() => setInfo(true)}
+      hitSlop={10}
+      style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+    >
+      <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+    </Pressable>
+  );
+
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={[styles.label, { color: colors.muted }]}>מה לעשות עם הקובץ?</Text>
+      <View style={{ borderWidth: 1, borderColor: open ? colors.primary : colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: 'hidden' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`מה לעשות עם הקובץ: ${current.label}`}
+          onPress={() => setOpen(!open)}
+          style={({ pressed }) => [styles.row, { paddingHorizontal: 14, paddingVertical: 12, gap: 10, backgroundColor: pressed ? colors.subtle : colors.card }]}
+        >
+          <Ionicons name={current.icon} size={20} color={colors.primary} />
+          <Text style={{ fontWeight: '700' }}>{current.label}</Text>
+          {current.id === 'analyze' ? infoButton : null}
+          <View style={{ flex: 1 }} />
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        </Pressable>
+        {open
+          ? MODES.map((m) => {
+              const selected = m.id === mode;
+              return (
+                <Pressable
+                  key={m.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    onChange(m.id);
+                    setOpen(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.row,
+                    { paddingHorizontal: 14, paddingVertical: 11, gap: 10, borderTopWidth: 1, borderTopColor: colors.border },
+                    { backgroundColor: pressed ? colors.subtle : selected ? colors.primarySoft : colors.card },
+                  ]}
+                >
+                  <Ionicons name={m.icon} size={20} color={selected ? colors.primary : colors.muted} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontWeight: selected ? '700' : '500' }}>{m.label}</Text>
+                      {m.id === 'analyze' ? infoButton : null}
+                    </View>
+                    <Text style={{ fontSize: 12, color: colors.muted }}>{m.hint}</Text>
+                  </View>
+                  {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })
+          : null}
+      </View>
+
+      <Modal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
+        <Pressable
+          accessibilityLabel="סגירה"
+          onPress={() => setInfo(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}
+        >
+          {/* Tapping inside the card doesn't close it. */}
+          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>מה זה "רק לתובנות"?</Text>
+            </View>
+            {[
+              ['eye-off-outline', 'הקובץ לא נשמר באפליקציה ולא משויך לאף אחד.'],
+              ['wallet-outline', 'החשבונות, היתרות והשווי הנקי לא משתנים.'],
+              ['sparkles-outline', 'מקבלים תובנות והמלצות AI על הקובץ: מה טוב ומה כדאי לשפר.'],
+              ['shield-checkmark-outline', 'ב-Excel התנועות נשארות בטלפון. ל-AI נשלח רק סיכום, ומספרים ארוכים מוסתרים.'],
+              ['swap-horizontal-outline', 'אהבתם? אפשר לשמור את הקובץ בחשבונות מתוך מסך התובנות.'],
+            ].map(([icon, text]) => (
+              <View key={text} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                <Ionicons name={icon as keyof typeof Ionicons.glyphMap} size={18} color={colors.muted} style={{ marginTop: 1 }} />
+                <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: colors.secondaryText }}>{text}</Text>
+              </View>
+            ))}
+            <Button title="הבנתי" onPress={() => setInfo(false)} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
