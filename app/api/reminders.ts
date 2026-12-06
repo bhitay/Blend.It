@@ -24,6 +24,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
+import type { AccountKind } from '../src/lib/accountKinds';
+import { reportGuide } from '../src/lib/reportGuide';
 import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
 
 function json(status: number, body: unknown): Response {
@@ -87,31 +89,37 @@ async function sendEmail(to: string, email: Email): Promise<void> {
 }
 
 type Member = { user_id: string; household_id: string };
-type AccountRow = { id: string; name: string; kind: string; archived: boolean; details: { report_frequency?: string | null } | null };
+type AccountRow = { id: string; name: string; kind: string; institution: string | null; archived: boolean; details: { report_frequency?: string | null } | null };
 
 /** What's due in one household, with the account names. */
 async function householdDue(db: SupabaseClient, householdId: string, today: string) {
   const [h, a, i] = await Promise.all([
     db.from('households').select('report_frequencies').eq('id', householdId).maybeSingle(),
-    db.from('accounts').select('id, name, kind, archived, details').eq('household_id', householdId).eq('archived', false),
+    db.from('accounts').select('id, name, kind, institution, archived, details').eq('household_id', householdId).eq('archived', false),
     db.from('imports').select('account_id, period_end, created_at').eq('household_id', householdId).order('created_at', { ascending: false }).limit(500),
   ]);
   for (const r of [h, a, i]) if (r.error) throw new Error(r.error.message);
   const accounts = (a.data ?? []) as AccountRow[];
   const items = reportsDue(accounts as never, (i.data ?? []) as never, today, (h.data?.report_frequencies ?? {}) as KindFrequencies);
-  const names = new Map(accounts.map((x) => [x.id, x.name]));
-  return { items, names };
+  const byId = new Map(accounts.map((x) => [x.id, x]));
+  return { items, byId };
 }
 
-function lines(planned: { item: { accountId: string; label: string; availableFrom: string }; isNew: boolean }[], names: Map<string, string>): EmailLine[] {
+function lines(planned: { item: { accountId: string; label: string; availableFrom: string }; isNew: boolean }[], byId: Map<string, AccountRow>): EmailLine[] {
   const base = appUrl();
-  return planned.map(({ item, isNew }) => ({
-    accountName: names.get(item.accountId) ?? 'חשבון',
-    label: item.label,
-    availableFrom: item.availableFrom,
-    isNew,
-    url: `${base}/import?accountId=${encodeURIComponent(item.accountId)}`,
-  }));
+  return planned.map(({ item, isNew }) => {
+    const account = byId.get(item.accountId);
+    const guide = account ? reportGuide(account.kind as AccountKind, account.institution) : null;
+    return {
+      accountName: account?.name ?? 'חשבון',
+      label: item.label,
+      availableFrom: item.availableFrom,
+      isNew,
+      url: `${base}/import?accountId=${encodeURIComponent(item.accountId)}`,
+      steps: guide?.steps,
+      site: guide?.site,
+    };
+  });
 }
 
 async function emailOf(db: SupabaseClient, userId: string): Promise<string | null> {
@@ -140,7 +148,7 @@ export async function GET(request: Request): Promise<Response> {
 
   for (const [householdId, list] of byHousehold) {
     try {
-      const { items, names } = await householdDue(db, householdId, today);
+      const { items, byId } = await householdDue(db, householdId, today);
       if (!items.some((x) => x.status === 'due')) continue;
       for (const m of list) {
         try {
@@ -150,7 +158,7 @@ export async function GET(request: Request): Promise<Response> {
           if (!plan.send) continue;
           const to = await emailOf(db, m.user_id);
           if (!to) continue;
-          await sendEmail(to, buildReminderEmail(lines(plan.items, names), `${appUrl()}/settings`));
+          await sendEmail(to, buildReminderEmail(lines(plan.items, byId), `${appUrl()}/settings`));
           const now = new Date().toISOString();
           const up = await db
             .from('reminder_log')
@@ -199,9 +207,9 @@ export async function POST(request: Request): Promise<Response> {
   if (membership.error || !membership.data) return json(403, { error: 'Only household members can use this.' });
 
   try {
-    const { items, names } = await householdDue(db, membership.data.household_id, todayInIsrael());
+    const { items, byId } = await householdDue(db, membership.data.household_id, todayInIsrael());
     const planned = items.filter((x) => x.status === 'due').map((item) => ({ item, isNew: true }));
-    await sendEmail(me.data.user.email, buildReminderEmail(lines(planned, names), `${appUrl()}/settings`, true));
+    await sendEmail(me.data.user.email, buildReminderEmail(lines(planned, byId), `${appUrl()}/settings`, true));
     return json(200, { sentTo: me.data.user.email, items: planned.length });
   } catch (e) {
     return json(502, { error: `שליחת המייל נכשלה: ${(e as Error).message}` });

@@ -29,7 +29,24 @@ export function planReminder(items: DueItem[], log: LogRow[], today: string): { 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const dmy = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
-export type EmailLine = { accountName: string; label: string; availableFrom: string; isNew: boolean; url: string };
+function guideHtml(l: EmailLine): string {
+  const steps = l.steps ?? [];
+  if (!steps.length && !l.site) return '';
+  const items = steps.map((st, i) => `<div style="font-size:13px;color:#344054;line-height:20px;">${i + 1}. ${escape(st)}</div>`).join('');
+  const site = l.site ? `<div style="margin-top:4px;"><a href="${escape(l.site.url)}" style="font-size:13px;font-weight:700;color:#0F6E66;">${escape(l.site.label)} ←</a></div>` : '';
+  return `<div style="margin-top:8px;background:#F4F5F7;border-radius:10px;padding:8px 12px;"><div style="font-size:12px;font-weight:700;color:#667085;margin-bottom:2px;">איך מוציאים את הדוח</div>${items}${site}</div>`;
+}
+
+export type EmailLine = {
+  accountName: string;
+  label: string;
+  availableFrom: string;
+  isNew: boolean;
+  url: string;
+  /** Short "how to get this report" steps, and the company's site when known (lib/reportGuide.ts). */
+  steps?: string[];
+  site?: { label: string; url: string } | null;
+};
 
 /** The email: subject, HTML (RTL, works in Gmail / Apple Mail) and plain text. No amounts. */
 export function buildReminderEmail(lines: EmailLine[], settingsUrl: string, sample = false): { subject: string; html: string; text: string } {
@@ -51,9 +68,10 @@ export function buildReminderEmail(lines: EmailLine[], settingsUrl: string, samp
         <td style="padding:12px 0;border-bottom:1px solid #E4E7EC;">
           <div style="font-size:16px;font-weight:700;color:#14181F;">${escape(l.accountName)}${l.isNew ? ' <span style="font-size:12px;font-weight:700;color:#B42318;background:#FEF3F2;border-radius:999px;padding:2px 8px;">חדש</span>' : ''}</div>
           <div style="font-size:14px;color:#667085;margin-top:2px;">${escape(l.label)} · זמין מאז ${dmy(l.availableFrom)}</div>
-        </td>
-        <td style="padding:12px 0;border-bottom:1px solid #E4E7EC;text-align:left;white-space:nowrap;">
-          <a href="${escape(l.url)}" style="display:inline-block;background:#0F6E66;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:8px 14px;border-radius:10px;">העלאה</a>
+          ${guideHtml(l)}
+          <div style="margin-top:10px;">
+            <a href="${escape(l.url)}" style="display:inline-block;background:#0F6E66;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:9px 16px;border-radius:10px;">העלאת הדוח לאפליקציה</a>
+          </div>
         </td>
       </tr>`,
     )
@@ -63,17 +81,23 @@ export function buildReminderEmail(lines: EmailLine[], settingsUrl: string, samp
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5F7;padding:24px 12px;" dir="rtl">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;padding:20px 22px;text-align:right;" dir="rtl">
-        <tr><td colspan="2" style="font-size:20px;font-weight:800;color:#14181F;padding-bottom:4px;">${n === 1 ? 'יש דוח חדש להעלאה' : `יש ${n} דוחות חדשים להעלאה`}</td></tr>
-        <tr><td colspan="2" style="font-size:14px;color:#667085;padding-bottom:8px;">מורידים את הדוח מהאתר של החברה, ולוחצים "העלאה" כדי לעדכן את החשבון.</td></tr>
+        <tr><td style="font-size:20px;font-weight:800;color:#14181F;padding-bottom:4px;">${n === 1 ? 'יש דוח חדש להעלאה' : `יש ${n} דוחות חדשים להעלאה`}</td></tr>
+        <tr><td style="font-size:14px;color:#667085;padding-bottom:8px;">מורידים את הדוח מהאתר של החברה, ואז לוחצים "העלאת הדוח לאפליקציה" ובוחרים את הקובץ.</td></tr>
         ${rows}
-        <tr><td colspan="2" style="font-size:12px;color:#98A2B3;padding-top:16px;">קיבלת את המייל כי ביקשת תזכורות על דוחות חדשים. אפשר לכבות אותן או לשנות את התדירות ב<a href="${escape(settingsUrl)}" style="color:#0F6E66;">הגדרות</a>.</td></tr>
+        <tr><td style="font-size:12px;color:#98A2B3;padding-top:16px;">קיבלת את המייל כי ביקשת תזכורות על דוחות חדשים. אפשר לכבות אותן או לשנות את התדירות ב<a href="${escape(settingsUrl)}" style="color:#0F6E66;">הגדרות</a>.</td></tr>
       </table>
     </td></tr>
   </table>
 </body></html>`;
   const text = [
     n === 1 ? 'יש דוח חדש להעלאה:' : `יש ${n} דוחות חדשים להעלאה:`,
-    ...lines.map((l) => `• ${l.accountName}: ${l.label} (זמין מאז ${dmy(l.availableFrom)}) – ${l.url}`),
+    ...lines.flatMap((l) => [
+      '',
+      `• ${l.accountName}: ${l.label} (זמין מאז ${dmy(l.availableFrom)})`,
+      ...(l.steps ?? []).map((st, i) => `  ${i + 1}. ${st}`),
+      ...(l.site ? [`  ${l.site.label}: ${l.site.url}`] : []),
+      `  העלאה: ${l.url}`,
+    ]),
     '',
     `לכיבוי התזכורות: ${settingsUrl}`,
   ].join('\n');

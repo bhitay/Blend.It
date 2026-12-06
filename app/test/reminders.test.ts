@@ -54,3 +54,14 @@ test('sample email: with nothing due it says so; with items the subject is marke
   const one = buildReminderEmail([{ accountName: 'משכנתא', label: 'דוח שנתי 2025', availableFrom: '2026-03-01', isNew: true, url: 'u' }], 's', true);
   assert.ok(one.subject.startsWith('[לדוגמה] '));
 });
+
+test('each report comes with short steps and the company site when known', async () => {
+  const { reportGuide } = await import('../src/lib/reportGuide');
+  assert.equal(reportGuide('bank', 'mizrahi').site?.url, 'https://www.mizrahi-tefahot.co.il');
+  assert.equal(reportGuide('pension', 'הראל').site?.label, 'הר הכסף');
+  assert.equal(reportGuide('mortgage', null).site, null);
+  const g = reportGuide('credit_card', 'max');
+  const e = buildReminderEmail([{ accountName: 'מקס', label: 'דוח נובמבר', availableFrom: '2026-12-03', isNew: true, url: 'https://app/import?accountId=c', ...g }], 's');
+  assert.ok(e.html.includes('איך מוציאים את הדוח') && e.html.includes('href="https://www.max.co.il"'));
+  assert.ok(e.text.includes('1. נכנסים לאתר חברת האשראי'));
+});
