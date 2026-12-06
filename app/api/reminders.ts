@@ -8,8 +8,13 @@
 //        what's due in their household. Doesn't touch reminder_log.
 //
 // Environment (Vercel → Settings → Environment Variables; never in the code or the chat):
-//   RESEND_API_KEY            – Resend API key
-//   EMAIL_FROM                – e.g. "BlendIt <reminders@your-domain.co.il>" (a domain verified in Resend)
+//   Sending through Gmail (the default here):
+//     GMAIL_USER              – the Gmail address the emails come from
+//     GMAIL_APP_PASSWORD      – a Google "app password" for that account (needs 2-Step Verification),
+//                               never the account's real password
+//   …or through Resend, if the Gmail pair isn't set:
+//     RESEND_API_KEY          – Resend API key
+//     EMAIL_FROM              – e.g. "BlendIt <reminders@your-domain.co.il>" (a domain verified in Resend)
 //   CRON_SECRET               – any long random string; Vercel Cron sends it
 //   SUPABASE_SERVICE_ROLE_KEY – Supabase secret key: the daily job reads every opted-in household
 //   APP_URL (optional)        – the app's address for the links; default: the production URL
@@ -17,6 +22,7 @@
 // What goes in an email: account names, which report is missing and links. Never amounts.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import nodemailer from 'nodemailer';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
 import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
 
@@ -48,12 +54,26 @@ function admin(): SupabaseClient | null {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+const env = (k: string) => process.env[k]?.trim() ?? '';
+const useGmail = () => Boolean(env('GMAIL_USER') && env('GMAIL_APP_PASSWORD'));
+
 function missingConfig(): string | null {
-  const missing = ['RESEND_API_KEY', 'EMAIL_FROM', 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL'].filter((k) => !process.env[k]?.trim());
+  const mail = useGmail() ? [] : env('RESEND_API_KEY') ? ['EMAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD'];
+  const missing = [...mail, 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL'].filter((k) => !env(k));
   return missing.length ? `Missing on the server: ${missing.join(', ')}` : null;
 }
 
-async function sendEmail(to: string, email: { subject: string; html: string; text: string }): Promise<void> {
+type Email = { subject: string; html: string; text: string };
+
+let gmail: ReturnType<typeof nodemailer.createTransport> | null = null;
+
+async function sendEmail(to: string, email: Email): Promise<void> {
+  if (useGmail()) {
+    // Google's SMTP over TLS, signed in with an app password.
+    gmail ??= nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: env('GMAIL_USER'), pass: env('GMAIL_APP_PASSWORD').replace(/\s+/g, '') } });
+    await gmail.sendMail({ from: { name: 'BlendIt', address: env('GMAIL_USER') }, to, subject: email.subject, html: email.html, text: email.text });
+    return;
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },

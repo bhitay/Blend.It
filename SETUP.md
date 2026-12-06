@@ -111,20 +111,23 @@ Vercel מפרסם את הענף `main` כאתר הקבוע. הקוד נמצא כ
 1. **Supabase:** ב-**SQL Editor** מריצים את
    [`supabase/migrations/0009_email_reminders.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0009_email_reminders.sql).
    אפשר להריץ אותו יותר מפעם אחת. בלעדיו גם הגדרת התדירות לפי סוג חשבון לא תישמר.
-2. **Resend (שירות שליחת המיילים):**
-   - נרשמים ב-https://resend.com (חינם עד 3,000 מיילים בחודש) ומפעילים אימות דו-שלבי.
-   - **Domains ← Add Domain**: מזינים את הדומיין שלכם. מוסיפים אצל מי שמנהל את הדומיין את רשומות ה-DNS ש-Resend מציג, ומחכים לסטטוס **Verified**.
-   - **API Keys ← Create API Key**, עם הרשאת **Sending access** בלבד.
+2. **סיסמת אפליקציה ב-Gmail** (המיילים יוצאים מחשבון ה-Gmail שלך, חינם, עד 500 ביום):
+   - צריך שאימות דו-שלבי יהיה פעיל בחשבון Google.
+   - נכנסים ל-https://myaccount.google.com/apppasswords (או: חשבון Google ← אבטחה ← "סיסמאות לאפליקציות").
+   - בשם האפליקציה כותבים `BlendIt` ולוחצים **יצירה**. מופיעה סיסמה בת 16 אותיות. מעתיקים אותה ישר ל-Vercel (צעד 4). היא לא תוצג שוב.
+   - זו **לא** הסיסמה של החשבון. היא מאפשרת רק שליחה וקריאה של מייל, ואפשר למחוק אותה בכל רגע באותו מסך (ואז המיילים פשוט מפסיקים).
 3. **Supabase, מפתח השרת:** **Project Settings ← API Keys**, ומעתיקים את ה-**secret key** (או `service_role`). הוא נותן גישה מלאה למסד הנתונים, ולכן הוא נכנס **רק** ל-Vercel ומסומן Sensitive. לא שולחים אותו לאף אחד ולא מדביקים אותו בצ'אט.
 4. **Vercel:** ב-**Settings ← Environment Variables** מוסיפים (כולם **Sensitive**):
 
    | Key | Value |
    |---|---|
-   | `RESEND_API_KEY` | המפתח מ-Resend |
-   | `EMAIL_FROM` | השולח, מהדומיין שאימתתם. למשל `BlendIt <reminders@your-domain.co.il>` |
+   | `GMAIL_USER` | כתובת ה-Gmail שממנה יוצאים המיילים |
+   | `GMAIL_APP_PASSWORD` | סיסמת האפליקציה מצעד 2 (אפשר עם הרווחים או בלי) |
    | `SUPABASE_SERVICE_ROLE_KEY` | מפתח השרת מצעד 3 |
    | `CRON_SECRET` | מחרוזת אקראית ארוכה (לפחות 32 תווים). Vercel שולח אותה כשהוא מפעיל את הבדיקה היומית, וכך אף אחד אחר לא יכול להפעיל אותה |
    | `APP_URL` (לא חובה) | כתובת האפליקציה לקישורים במייל, אם היא לא הכתובת הראשית של הפרויקט ב-Vercel |
+
+   (אם בעתיד יהיה לכם דומיין: אפשר לשלוח דרך Resend במקום, עם `RESEND_API_KEY` ו-`EMAIL_FROM`, ולמחוק את שני משתני ה-Gmail.)
 
    - אחר כך: **Deployments ← ⋯ ← Redeploy**.
    - הבדיקה היומית רצה ב-05:00 UTC (בערך 7–8 בבוקר). רואים אותה ב-Vercel תחת **Settings ← Cron Jobs**.
