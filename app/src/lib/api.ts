@@ -323,3 +323,34 @@ export async function fetchSyncStatus(householdId: string): Promise<SyncStatus[]
     await supabase.from('sync_status').select('*').eq('household_id', householdId).order('institution'),
   ) as SyncStatus[];
 }
+
+export type HouseholdSnapshot = { account_id: string; as_of: string; balance: number };
+
+/** Balance history of every household account (home screen trend). */
+export async function fetchHouseholdSnapshots(householdId: string): Promise<HouseholdSnapshot[]> {
+  const rows = check(
+    await supabase
+      .from('balance_snapshots')
+      .select('account_id, as_of, balance, accounts!inner(household_id)')
+      .eq('accounts.household_id', householdId)
+      .order('as_of', { ascending: false })
+      .limit(5000),
+  ) as unknown as HouseholdSnapshot[];
+  return rows.map((r) => ({ account_id: r.account_id, as_of: r.as_of, balance: Number(r.balance) }));
+}
+
+export type RecentTransaction = { id: string; date: string; amount: number; description: string; account_name: string | null };
+
+/** The household's latest transactions, across all accounts. */
+export async function fetchRecentTransactions(householdId: string, limit = 6): Promise<RecentTransaction[]> {
+  const rows = check(
+    await supabase
+      .from('transactions')
+      .select('id, date, amount, description, accounts!inner(household_id, name)')
+      .eq('accounts.household_id', householdId)
+      .order('date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(limit),
+  ) as unknown as { id: string; date: string; amount: number; description: string; accounts: { name: string } | null }[];
+  return rows.map((r) => ({ id: r.id, date: r.date, amount: Number(r.amount), description: r.description, account_name: r.accounts?.name ?? null }));
+}

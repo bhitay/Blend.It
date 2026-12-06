@@ -25,7 +25,7 @@ export default function TabsLayout() {
         headerRight: () => <PrivacyToggle />,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'סקירה', tabBarIcon: icon('pie-chart-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="insights" options={{ title: 'תובנות', tabBarIcon: icon('bulb-outline') }} />
       <Tabs.Screen name="import" options={{ title: 'ייבוא', tabBarIcon: icon('cloud-upload-outline') }} />
       <Tabs.Screen
