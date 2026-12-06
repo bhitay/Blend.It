@@ -3,6 +3,7 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { Account } from '@/lib/api';
 import { useDueReports } from '@/lib/dueReports';
@@ -27,8 +28,10 @@ export function DueDot({ status, size = 9 }: { status: DueStatus; size?: number 
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: DUE_COLORS[status].dot }} />;
 }
 
-export function DueReportsCard({ accounts }: { accounts: Account[] }) {
+/** `compact`: one line that opens into the list (for screens where it shouldn't push content down). */
+export function DueReportsCard({ accounts, compact = false }: { accounts: Account[]; compact?: boolean }) {
   const { items } = useDueReports();
+  const [open, setOpen] = useState(!compact);
   const shown = items.filter((i) => i.status !== 'ok' && accounts.some((a) => a.id === i.accountId));
   if (shown.length === 0) return null;
   const due = shown.filter((i) => i.status === 'due').length;
@@ -43,13 +46,20 @@ export function DueReportsCard({ accounts }: { accounts: Account[] }) {
         overflow: 'hidden',
       }}
     >
-      <View style={[styles.row, { justifyContent: 'flex-start', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }]}>
+      <Pressable
+        accessibilityRole={compact ? 'button' : undefined}
+        accessibilityState={compact ? { expanded: open } : undefined}
+        disabled={!compact}
+        onPress={() => setOpen((o) => !o)}
+        style={[styles.row, { justifyContent: 'flex-start', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: open ? 6 : 12 }]}
+      >
         <Ionicons name={urgent ? 'notifications' : 'time-outline'} size={18} color={urgent ? colors.negative : '#B54708'} />
-        <Text style={{ fontWeight: '700', color: urgent ? colors.negative : '#B54708' }}>
+        <Text style={{ flex: 1, fontWeight: '700', color: urgent ? colors.negative : '#B54708' }}>
           {urgent ? (due === 1 ? 'דוח חדש מחכה להעלאה' : `${due} דוחות חדשים מחכים להעלאה`) : 'דוחות חדשים בקרוב'}
         </Text>
-      </View>
-      {shown.map((i) => {
+        {compact ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={urgent ? colors.negative : '#B54708'} /> : null}
+      </Pressable>
+      {(open ? shown : []).map((i) => {
         const a = accounts.find((x) => x.id === i.accountId)!;
         return (
           <View key={i.accountId} style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(16,24,40,0.06)' }]}>
