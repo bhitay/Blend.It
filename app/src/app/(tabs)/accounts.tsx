@@ -4,7 +4,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Modal, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
@@ -30,7 +30,9 @@ export default function Accounts() {
 
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
 
-  const { groups, hidden } = buildCatalog(accounts, members, hiddenKinds);
+  // A mortgage linked to a property is shown inside that property, like on the home screen.
+  const nested = new Set(accounts.filter((a) => a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id)).map((a) => a.id));
+  const { groups, hidden } = buildCatalog(accounts, members, hiddenKinds, nested);
   const unlinked = unlinkedMortgages(accounts);
 
   async function changeHidden(next: AccountKind[]) {
@@ -190,7 +192,16 @@ function KindCard({
           </Pressable>
         </View>
       ) : (
-        item.accounts.map((a) => <AccountRow key={a.id} a={a} accounts={allAccounts} unlinked={unlinked.includes(a.id)} />)
+        item.accounts.map((a) => (
+          <View key={a.id}>
+            <AccountRow a={a} accounts={allAccounts} unlinked={unlinked.includes(a.id)} />
+            {a.kind === 'real_estate'
+              ? allAccounts
+                  .filter((m) => m.kind === 'mortgage' && (a.details?.mortgage_account_ids ?? []).includes(m.id))
+                  .map((m) => <NestedMortgageRow key={m.id} m={m} />)
+              : null}
+          </View>
+        ))
       )}
 
       {item.missing.map((m) => (
@@ -216,6 +227,42 @@ function KindCard({
         </Pressable>
       ))}
     </View>
+  );
+}
+
+/** A mortgage shown inside its property: indented, with a line joining it to the property. */
+function NestedMortgageRow({ m }: { m: Account }) {
+  const due = useDueReports().byAccount(m.id);
+  const flagged = due && due.status !== 'ok' ? due : null;
+  const monthly = m.details?.monthly_payment;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`המשכנתא על הדירה: ${m.name}`}
+      onPress={() => router.push({ pathname: '/account/[id]', params: { id: m.id } })}
+      style={({ pressed }) => [
+        styles.row,
+        { gap: 10, paddingVertical: 10, paddingEnd: 14, paddingStart: 30, backgroundColor: pressed ? '#FBEAE8' : '#FDF5F4' },
+      ]}
+    >
+      {/* RN-web doesn't flip logical insets, so use `right` there (the start edge in RTL). */}
+      <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#F4D3CF', ...(Platform.OS === 'web' ? { right: 22 } : { start: 22 }) }} />
+      <Ionicons name="business-outline" size={16} color={colors.negative} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {flagged ? <DueDot status={flagged.status} /> : null}
+          <Text style={{ fontWeight: '600', fontSize: 14, flexShrink: 1 }}>{m.name}</Text>
+        </View>
+        {flagged ? (
+          <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : '#B54708' }}>{dueLine(flagged)}</Text>
+        ) : monthly != null ? (
+          <PrivateText style={[styles.muted, { fontSize: 12 }]}>{`החזר ${formatMoney(monthly)} לחודש`}</PrivateText>
+        ) : null}
+      </View>
+      <PrivateText style={{ fontWeight: '700', color: colors.negative, fontSize: 14 }}>
+        {m.balance == null ? '—' : formatMoney(-Math.abs(m.balance))}
+      </PrivateText>
+    </Pressable>
   );
 }
 

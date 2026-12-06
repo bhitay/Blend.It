@@ -42,3 +42,14 @@ test('per-person kinds list who is missing, once someone has one', () => {
   const solo = buildCatalog([a('p', 'pension', 'u1')], [members[0]], []).groups.find((g) => g.id === 'pension')!.kinds[0];
   assert.deepEqual(solo.missing, [], 'single-member household');
 });
+
+test('mortgages linked to a property are nested there, not under their own heading', () => {
+  const accts = [a('p', 'real_estate'), a('m1', 'mortgage'), a('m2', 'mortgage')];
+  const kinds = (nested: string[]) =>
+    buildCatalog(accts, members, [], new Set(nested)).groups.find((g) => g.id === 'property')!.kinds.map((k) => [k.kind, k.accounts.map((x) => x.id)]);
+  assert.deepEqual(kinds([]), [['real_estate', ['p']], ['mortgage', ['m1', 'm2']]]);
+  assert.deepEqual(kinds(['m1']), [['real_estate', ['p']], ['mortgage', ['m2']]], 'only the unlinked one stays');
+  assert.deepEqual(kinds(['m1', 'm2']), [['real_estate', ['p']]], 'all linked: no empty "no mortgage yet" heading');
+  const none = buildCatalog([a('p', 'real_estate')], members, []).groups.find((g) => g.id === 'property')!.kinds.map((k) => k.kind);
+  assert.deepEqual(none, ['real_estate', 'mortgage'], 'no mortgages at all: the empty heading shows');
+});
