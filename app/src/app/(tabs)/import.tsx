@@ -2,11 +2,11 @@ import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, type Account } from '@/lib/api';
-import { institutionLabel, INSTITUTIONS, KINDS, SAVINGS_KINDS, type AccountKind } from '@/lib/accountKinds';
+import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { unlinkedMortgages } from '@/lib/property';
 import {
@@ -30,6 +30,8 @@ import {
   type ImportRow,
 } from '@/lib/imports';
 import { planReport, type PlannedProduct } from '@/lib/reportPlan';
+import { DueReportsCard } from '@/components/DueReports';
+import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
 
 const NEW = '__new__';
@@ -64,6 +66,7 @@ export default function ImportScreen() {
   const [accountChoice, setAccountChoice] = useState<string>(NEW);
   const [owner, setOwner] = useState<string>(JOINT);
   const [newName, setNewName] = useState('');
+  const { refresh: refreshDue } = useDueReports();
 
   // Opened from a product heading ("+" → upload a report) or from an account ("update from a new report").
   const params = useLocalSearchParams<{ kind?: string; accountId?: string }>();
@@ -247,6 +250,7 @@ export default function ImportScreen() {
         note = ` הסיווג האוטומטי נכשל (${(e as Error).message}). אפשר לנסות שוב מאוחר יותר.`;
       }
       clearTarget();
+      refreshDue();
       await reload();
       const dup = res.rows - res.new_rows;
       setStep({
@@ -280,6 +284,7 @@ export default function ImportScreen() {
       const skipped = items.length - chosen.length;
       const message = saved + (skipped ? `, ${skipped === 1 ? 'מוצר אחד דולג' : `${skipped} דולגו`}.` : '.');
       clearTarget();
+      refreshDue();
       if (mortgageToLink && unlinkedMortgages(await fetchAccounts(household.id)).includes(mortgageToLink)) {
         await reload();
         setStep({ kind: 'done', message });
@@ -440,7 +445,7 @@ export default function ImportScreen() {
       </Pressable>
       <ErrorText>{error}</ErrorText>
 
-      <Checklist accounts={accounts} imports={imports} />
+      {expected ? null : <DueReportsCard accounts={accounts} />}
 
       {imports.length > 0 ? (
         <>
@@ -561,55 +566,6 @@ function ReportSummary({ report }: { report: DocumentReport }) {
         </Text>
       ))}
     </Card>
-  );
-}
-
-/** What to upload this month / quarter, and what's already in. */
-function Checklist({ accounts, imports }: { accounts: Account[]; imports: ImportRow[] }) {
-  const items = useMemo(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const lastImport = (id: string) => imports.find((i) => i.account_id === id)?.created_at ?? null;
-    const daysAgo = (iso: string | null) => (iso ? (now.getTime() - new Date(iso).getTime()) / 86_400_000 : Infinity);
-
-    const rule = (k: AccountKind): { label: string; ok: (last: string | null) => boolean } | null => {
-      if (k === 'bank' || k === 'credit_card') return { label: 'חודשי', ok: (l) => !!l && new Date(l).getTime() >= monthStart };
-      if (SAVINGS_KINDS.includes(k))
-        return { label: 'רבעוני', ok: (l) => daysAgo(l) <= 100 };
-      if (k === 'mortgage' || k === 'loan') return { label: 'שנתי', ok: (l) => daysAgo(l) <= 365 };
-      return null;
-    };
-    return accounts
-      .map((a) => ({ a, r: rule(a.kind), last: lastImport(a.id) }))
-      .filter((x) => x.r)
-      .map((x) => ({ id: x.a.id, name: x.a.name, freq: x.r!.label, done: x.r!.ok(x.last), last: x.last }))
-      .sort((a, b) => Number(a.done) - Number(b.done));
-  }, [accounts, imports]);
-
-  if (items.length === 0) return null;
-  const pending = items.filter((i) => !i.done).length;
-  return (
-    <>
-      <SectionTitle>{pending ? `מה להעלות (${pending} חסרים)` : 'הכל עדכני ✓'}</SectionTitle>
-      <Card style={{ gap: 0, paddingVertical: 4 }}>
-        {items.map((i, idx) => (
-          <View key={i.id} style={[styles.row, { paddingVertical: 10 }, idx > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
-            <Ionicons
-              name={i.done ? 'checkmark-circle' : 'ellipse-outline'}
-              size={22}
-              color={i.done ? colors.positive : colors.muted}
-            />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text>{i.name}</Text>
-              <Text style={[styles.muted, { fontSize: 12 }]}>
-                {i.freq}
-                {i.last ? ` · הועלה לאחרונה ${formatDate(i.last)}` : ' · עוד לא הועלה'}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </Card>
-    </>
   );
 }
 

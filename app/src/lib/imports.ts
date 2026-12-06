@@ -82,7 +82,12 @@ export async function saveReport(input: {
   const { report } = input;
   const asOf = report.as_of ?? new Date().toISOString().slice(0, 10);
   if (input.accountId) {
+    // Merge into what the account already has, so settings like report_frequency survive an upload.
+    const current = check(await supabase.from('accounts').select('details').eq('id', input.accountId).maybeSingle()) as {
+      details: Record<string, unknown> | null;
+    } | null;
     const details = {
+      ...(current?.details ?? {}),
       product_name: report.product_name,
       monthly_deposit: report.monthly_deposit,
       return_ytd_pct: report.return_ytd_pct,

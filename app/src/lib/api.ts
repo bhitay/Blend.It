@@ -48,6 +48,8 @@ export type AccountDetails = {
   tracks?: { name: string; balance: number | null; interest_rate_pct: number | null; indexation: string | null; end_date: string | null }[];
   highlights?: string[];
   as_of?: string;
+  /** How often a new report is expected (reminders). Unset = the default for the kind. */
+  report_frequency?: 'monthly' | 'quarterly' | 'yearly' | 'none' | null;
 } & PropertyDetails;
 
 /** Real-estate accounts (kind 'real_estate'). The value itself is the account balance. */
