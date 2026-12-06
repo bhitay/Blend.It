@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assetAllocation, assetsByOwner, equityProgress, inkOn, netWorthByMonth, recentActivity } from '../src/lib/dashboard';
+import { assetAllocation, assetsByOwner, changesBetween, equityProgress, inkOn, netWorthByMonth, recentActivity } from '../src/lib/dashboard';
 import type { AccountKind } from '../src/lib/accountKinds';
 
 const acc = (id: string, kind: AccountKind, signed: number, opts: Partial<{ owner: string | null; liability: boolean; asOf: string }> = {}) => ({
@@ -116,4 +116,25 @@ test('equity progress: no history → no gain; no value → null; mortgage cappe
   const e = equityProgress({ id: 'p', balance: 100, details: { mortgage_account_ids: ['m'] } }, [{ id: 'm', balance: 150, details: null }], [], '2026-12-06')!;
   assert.deepEqual([e.equity, e.share, e.since, e.equityGain], [0, 0, null, null]);
   assert.equal(equityProgress({ id: 'p', balance: null, details: null }, [], [], '2026-12-06'), null);
+});
+
+test('changes between two month ends: per account, biggest first; debt paid down counts positive', () => {
+  const accounts = [acc('bank', 'bank', 0), acc('mort', 'mortgage', 0, { liability: true }), acc('pen', 'pension', 0), acc('new', 'bank', 0), acc('flat', 'bank', 0)];
+  const snaps = [
+    { account_id: 'bank', as_of: '2026-10-15', balance: 10000 },
+    { account_id: 'bank', as_of: '2026-11-10', balance: 8000 },
+    { account_id: 'mort', as_of: '2026-10-01', balance: 505000 },
+    { account_id: 'mort', as_of: '2026-11-01', balance: 502000 },
+    { account_id: 'pen', as_of: '2026-09-30', balance: 100000 },
+    { account_id: 'pen', as_of: '2026-11-30', balance: 104000 },
+    { account_id: 'new', as_of: '2026-11-20', balance: 500 },
+    { account_id: 'flat', as_of: '2026-10-01', balance: 700 },
+  ];
+  const ch = changesBetween(accounts, snaps, '2026-10-31', '2026-11-30');
+  assert.deepEqual(ch.map((c) => [c.id, c.change, c.pct, c.isNew]), [
+    ['pen', 4000, 4, false],
+    ['mort', 3000, -0.6, false],
+    ['bank', -2000, -20, false],
+    ['new', 500, null, true],
+  ]);
 });

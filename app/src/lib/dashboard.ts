@@ -39,7 +39,7 @@ export const HEBREW_MONTHS_FULL = ['ינואר', 'פברואר', 'מרץ', 'אפ
  * Each account counts with its latest balance on or before that date; liabilities count
  * negative. Months before the first balance anywhere are dropped.
  */
-export function netWorthByMonth(accounts: AccountLike[], snapshots: SnapshotRow[], today: string, months = 12): MonthPoint[] {
+function groupSnapshots(snapshots: SnapshotRow[]): Map<string, SnapshotRow[]> {
   const byAccount = new Map<string, SnapshotRow[]>();
   for (const s of snapshots) {
     const list = byAccount.get(s.account_id) ?? [];
@@ -47,7 +47,26 @@ export function netWorthByMonth(accounts: AccountLike[], snapshots: SnapshotRow[
     byAccount.set(s.account_id, list);
   }
   for (const list of byAccount.values()) list.sort((a, b) => a.as_of.localeCompare(b.as_of));
+  return byAccount;
+}
 
+/** An account's signed value (liabilities negative) on a date, or null before its first figure. */
+function valueOn(a: AccountLike, list: SnapshotRow[] | undefined, date: string): number | null {
+  let bal: number | null = null;
+  if (list) {
+    for (const s of list) {
+      if (s.as_of.slice(0, 10) <= date) bal = s.balance;
+      else break;
+    }
+  } else if (a.balance != null && a.balance_as_of && a.balance_as_of.slice(0, 10) <= date) {
+    bal = a.balance;
+  }
+  if (bal == null) return null;
+  return a.is_liability ? -Math.abs(bal) : bal;
+}
+
+export function netWorthByMonth(accounts: AccountLike[], snapshots: SnapshotRow[], today: string, months = 12): MonthPoint[] {
+  const byAccount = groupSnapshots(snapshots);
   const [ty, tm] = today.split('-').map(Number);
   const points: (MonthPoint & { hasData: boolean })[] = [];
   for (let i = months - 1; i >= 0; i--) {
@@ -59,24 +78,49 @@ export function netWorthByMonth(accounts: AccountLike[], snapshots: SnapshotRow[
     let value = 0;
     let hasData = false;
     for (const a of accounts) {
-      const list = byAccount.get(a.id);
-      let bal: number | null = null;
-      if (list) {
-        for (const s of list) {
-          if (s.as_of.slice(0, 10) <= endDate) bal = s.balance;
-          else break;
-        }
-      } else if (a.balance != null && a.balance_as_of && a.balance_as_of.slice(0, 10) <= endDate) {
-        bal = a.balance;
-      }
-      if (bal == null) continue;
+      const v = valueOn(a, byAccount.get(a.id), endDate);
+      if (v == null) continue;
       hasData = true;
-      value += a.is_liability ? -Math.abs(bal) : bal;
+      value += v;
     }
     points.push({ month: `${y}-${pad(m)}`, label: HEBREW_MONTHS[m - 1], endDate, value, hasData });
   }
   const first = points.findIndex((p) => p.hasData);
   return first < 0 ? [] : points.slice(first).map(({ hasData: _, ...p }) => p);
+}
+
+export type AccountChange = {
+  id: string;
+  name: string;
+  isLiability: boolean;
+  /** Effect on net worth (a mortgage paid down is positive). */
+  change: number;
+  /** Change of the account's own balance, % (null for a new account). */
+  pct: number | null;
+  isNew: boolean;
+};
+
+/** What moved between two dates, account by account, biggest effect first. */
+export function changesBetween(accounts: AccountLike[], snapshots: SnapshotRow[], fromDate: string, toDate: string): AccountChange[] {
+  const byAccount = groupSnapshots(snapshots);
+  const out: AccountChange[] = [];
+  for (const a of accounts) {
+    const list = byAccount.get(a.id);
+    const now = valueOn(a, list, toDate);
+    if (now == null) continue;
+    const then = valueOn(a, list, fromDate);
+    const change = now - (then ?? 0);
+    if (Math.abs(change) < 0.5) continue;
+    out.push({
+      id: a.id,
+      name: a.name,
+      isLiability: a.is_liability,
+      change,
+      pct: then ? Math.round(((Math.abs(now) - Math.abs(then)) / Math.abs(then)) * 1000) / 10 : null,
+      isNew: then == null,
+    });
+  }
+  return out.sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
 }
 
 export type Part = { id: string; label: string; value: number; share: number; color: string };
