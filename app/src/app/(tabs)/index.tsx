@@ -10,7 +10,7 @@ import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
 import { Button, Card, colors, ErrorText, Loading, SectionTitle, Text, styles } from '@/components/ui';
 import { fetchHouseholdSnapshots, fetchRecentTransactions, type HouseholdSnapshot, type RecentTransaction } from '@/lib/api';
-import { assetAllocation, assetsByOwner, netWorthByMonth, recentActivity } from '@/lib/dashboard';
+import { assetAllocation, assetsByOwner, changesBetween, netWorthByMonth, recentActivity } from '@/lib/dashboard';
 import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
 import { colorOf } from '@/lib/memberColors';
 import { useHousehold } from '@/lib/session';
@@ -76,7 +76,7 @@ export default function Home() {
           {accounts.length > 0 ? (
             <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
               {trend.length >= 2 ? (
-                <NetWorthTrend points={trend} />
+                <NetWorthTrend points={trend} changesFor={(from, to) => changesBetween(accounts, snapshots, from, to)} />
               ) : (
                 <Text style={[styles.muted, { fontSize: 13 }]}>גרף השינוי לאורך החודשים יתמלא עם הזמן, ככל שתעדכנו יתרות ודוחות.</Text>
               )}
