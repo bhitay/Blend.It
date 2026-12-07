@@ -128,6 +128,12 @@ export async function setHiddenKinds(householdId: string, kinds: AccountKind[]):
   check(await supabase.from('households').update({ hidden_kinds: kinds }).eq('id', householdId));
 }
 
+/** The household's reminder frequencies as saved now (another member may have changed them). */
+export async function fetchReportFrequencies(householdId: string): Promise<KindFrequencies | null> {
+  const row = check(await supabase.from('households').select('report_frequencies').eq('id', householdId).maybeSingle()) as { report_frequencies: KindFrequencies | null } | null;
+  return row?.report_frequencies ?? null;
+}
+
 /** Reminder frequency per kind, for the whole household. Any member may change it. */
 export async function setReportFrequencies(householdId: string, frequencies: KindFrequencies): Promise<void> {
   check(await supabase.from('households').update({ report_frequencies: frequencies }).eq('id', householdId));

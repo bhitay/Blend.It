@@ -4,7 +4,7 @@
 // The build date and commit come from the Vercel build itself (package.json → build:web),
 // so they always match what's actually installed.
 
-export const APP_VERSION = '1.37';
+export const APP_VERSION = '1.38';
 
 const BUILD_TIME = process.env.EXPO_PUBLIC_BUILD_TIME ?? '';
 const COMMIT = process.env.EXPO_PUBLIC_COMMIT ?? '';
