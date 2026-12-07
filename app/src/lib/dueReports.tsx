@@ -3,7 +3,7 @@
 // and after an upload or a change to an account's reminder frequency (refresh()).
 // Runs on the phone: nothing extra is stored or sent anywhere.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { fetchAccounts, fetchReportFrequencies } from './api';
 import { todayISO } from './format';
@@ -25,8 +25,12 @@ export function DueReportsProvider({ children }: { children: ReactNode }) {
   const { household, mfaRequired } = useSession();
   const householdId = !mfaRequired ? household?.id : undefined;
   const [items, setItems] = useState<DueItem[]>([]);
+  // Several checks can overlap (e.g. right after a frequency change): only the latest one counts,
+  // so an older, slower check can't bring back a reminder that no longer applies.
+  const latest = useRef(0);
 
   const refresh = useCallback(async () => {
+    const run = ++latest.current;
     if (!householdId) return setItems([]);
     try {
       // The frequencies are read fresh too: they're shared, and another member may have changed
@@ -36,7 +40,7 @@ export function DueReportsProvider({ children }: { children: ReactNode }) {
         fetchImports(householdId),
         fetchReportFrequencies(householdId).catch(() => household?.report_frequencies ?? null),
       ]);
-      setItems(reportsDue(accounts, imports, todayISO(), frequencies));
+      if (run === latest.current) setItems(reportsDue(accounts, imports, todayISO(), frequencies));
     } catch (e) {
       console.warn('checking due reports failed', e); // keep the last result
     }
