@@ -38,7 +38,7 @@ test('dates: DMY, two-digit years, ISO and Excel serials', () => {
   assert.equal(parseDate('תאריך', 'DMY'), null);
 });
 
-test('bank statement: title rows, debit/credit columns, running balance, totals row skipped', () => {
+test('bank statement: title rows, debit/credit columns, running balance, totals row skipped', async () => {
   const buf = xlsx({
     'תנועות': [
       ['בנק מזרחי טפחות'], ['חשבון 123-456789'], [],
@@ -49,7 +49,7 @@ test('bank statement: title rows, debit/credit columns, running balance, totals 
       ['', 'סה"כ', '18,500.00', '6,752.30', ''],
     ],
   });
-  const [sheet] = readSpreadsheet(buf);
+  const [sheet] = await readSpreadsheet(buf);
   const m = { ...base, header_row: sheet.rows.findIndex((r) => r[0] === 'תאריך'), debit_col: 3, credit_col: 2, balance_col: 4 };
   assert.equal(validateMapping(m, sheet.rows), null);
   const r = applyMapping(sheet.rows, m);
@@ -58,7 +58,7 @@ test('bank statement: title rows, debit/credit columns, running balance, totals 
   assert.equal(r.skipped, 1);
 });
 
-test('credit card: positive charges become expenses, installments, foreign currency, Excel date cells', () => {
+test('credit card: positive charges become expenses, installments, foreign currency, Excel date cells', async () => {
   const buf = xlsx({
     'עסקאות במועד החיוב': [
       ['כרטיס 4321'],
@@ -71,7 +71,7 @@ test('credit card: positive charges become expenses, installments, foreign curre
     ],
     'ריק': [['']],
   });
-  const sheets = readSpreadsheet(buf);
+  const sheets = await readSpreadsheet(buf);
   assert.equal(sheets.length, 1, 'empty sheet ignored');
   const m: TableMapping = {
     ...base, source_type: 'credit_card', institution: 'max', header_row: 1, date_col: 0, description_col: 1,
@@ -154,4 +154,19 @@ test('descriptions are stored masked; re-uploading the same file still de-duplic
   assert.equal(t.description, 'העברה לדנה כהן ח-ן •••8901');
   assert.equal(t.external_id, applyMapping(rows, m).transactions[0].external_id);
   assert.equal(t.external_id, hash('2026-11-02|-1200|העברה לדנה כהן ח-ן 12-345-678901|1'), 'id from the original text, as before');
+});
+
+test('".xls" that is really UTF-16 text (tab-separated or HTML) reads with Hebrew and DMY dates intact', async () => {
+  const utf16 = (t: string) => {
+    const body = Buffer.from(t, 'utf16le');
+    const buf = Buffer.concat([Buffer.from([0xff, 0xfe]), body]);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
+  };
+  const [tsv] = await readSpreadsheet(utf16('תאריך\tתיאור\tסכום\r\n01/11/2026\tשופרסל\t-120\r\n02/11/2026\tמשכורת\t14,000.00\r\n'));
+  assert.deepEqual(tsv.rows[1], ['01/11/2026', 'שופרסל', '-120']);
+  assert.equal(tsv.rows[2][2], '14,000.00');
+  const [html] = await readSpreadsheet(
+    utf16('<html><body><table><tr><td>תאריך</td><td>תיאור</td><td>סכום</td></tr><tr><td>01/11/2026</td><td>שופרסל</td><td>-120</td></tr></table></body></html>'),
+  );
+  assert.deepEqual(html.rows[1], ['01/11/2026', 'שופרסל', '-120']);
 });

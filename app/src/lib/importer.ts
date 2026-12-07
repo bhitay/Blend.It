@@ -51,12 +51,36 @@ export type Sheet = { name: string; rows: string[][] };
  * All non-empty sheets as rows of strings. Real date cells are written as DD/MM/YYYY
  * (Excel's own display format is often US-style), numbers as plain numbers.
  */
-export function readSpreadsheet(data: ArrayBuffer): Sheet[] {
-  const wb = XLSX.read(data, { type: 'array', cellDates: true });
+export async function readSpreadsheet(data: ArrayBuffer): Promise<Sheet[]> {
+  await loadCodepages();
+  const bytes = new Uint8Array(data);
+  // raw: values in text formats (CSV / HTML / tab-separated ".xls") stay exactly as written, so
+  // "01/11/2026" isn't read as an American date; our own parsing handles dates and numbers.
+  const opts = { cellDates: true, raw: true } as const;
+  // Some banks' ".xls" is really UTF-16 text (a tab-separated or HTML table). Decode it here:
+  // the library's own UTF-16 path garbles HTML tables.
+  const wb =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? XLSX.read(new TextDecoder('utf-16le').decode(bytes.subarray(2)), { ...opts, type: 'string' })
+      : XLSX.read(data, { ...opts, type: 'array' });
   return wb.SheetNames.map((name) => {
     const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false });
     return { name, rows: rows.map((r) => r.map(cellToString)) };
   }).filter((s) => s.rows.filter((r) => r.some((c) => c !== '')).length >= 2);
+}
+
+/**
+ * Older Excel files (.xls, common in Israeli bank and card exports) store text in a code page
+ * such as Hebrew Windows-1255. The xlsx module build doesn't include the code page tables, so
+ * without them reading such a file fails ("undefined is not an object (evaluating 'b.utils')").
+ * Loaded on first use only (~300KB), not with the rest of the app.
+ */
+let codepages: Promise<void> | null = null;
+function loadCodepages(): Promise<void> {
+  // (Node's CommonJS build loads them by itself and has no set_cptable.)
+  if (typeof XLSX.set_cptable !== 'function') return Promise.resolve();
+  codepages ??= import('xlsx/dist/cpexcel.full.mjs').then((cp) => XLSX.set_cptable(cp.default ?? cp));
+  return codepages;
 }
 
 function cellToString(c: unknown): string {

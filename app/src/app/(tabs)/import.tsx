@@ -22,6 +22,7 @@ import {
   adviseDocument,
   adviseSpending,
   analyzeDocument,
+  analyzeSheetReport,
   analyzeTable,
   categorizeOnly,
   categorizePending,
@@ -176,6 +177,18 @@ export default function ImportScreen() {
     if (data.byteLength > MAX_PDF_BYTES) throw new Error('הקובץ גדול מדי (מעל 3MB). נסו להוריד דוח של תקופה קצרה יותר.');
     setStep({ kind: 'working', message: 'מנתח את הדוח… (עד דקה)' });
     const products = await analyzeDocument(fileName, toBase64(data), expected);
+    reviewReport(fileName, products);
+  }
+
+  /** A report exported as Excel (e.g. portfolio holdings): the same analysis as a PDF, sent as tables. */
+  async function handleSheetReport(fileName: string, data: ArrayBuffer) {
+    const sheets = await readSpreadsheet(data);
+    if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
+    setStep({ kind: 'working', message: 'מנתח את הדוח… (עד דקה)' });
+    reviewReport(fileName, await analyzeSheetReport(fileName, sheets, expected));
+  }
+
+  function reviewReport(fileName: string, products: Awaited<ReturnType<typeof analyzeDocument>>) {
     if (products.length === 0) throw new Error('לא נמצאו נתונים בדוח');
     const plan = planReport(products, expected);
     const taken = new Set<string>();
@@ -188,7 +201,17 @@ export default function ImportScreen() {
   }
 
   async function handleSheet(fileName: string, data: ArrayBuffer) {
-    const { mapping, transactions, skipped, balance } = await readTransactions(fileName, data);
+    // Uploaded from a report product (portfolio, pension, mortgage …): it's a report, not transactions.
+    if (expected && expected !== 'bank' && expected !== 'credit_card') return handleSheetReport(fileName, data);
+    let read: Awaited<ReturnType<typeof readTransactions>>;
+    try {
+      read = await readTransactions(fileName, data);
+    } catch (e) {
+      // Not transactions but a holdings report: analyze it as a report.
+      if (e instanceof SheetIsReport) return handleSheetReport(fileName, data);
+      throw e;
+    }
+    const { mapping, transactions, skipped, balance } = read;
     const kind: AccountKind = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
     prepareReview(kind, mapping.institution, mapping.account_hint, mapping.owner_name);
     setNewName([institutionLabel(mapping.institution) ?? KINDS[kind].label, mapping.account_hint].filter(Boolean).join(' '));
@@ -197,7 +220,7 @@ export default function ImportScreen() {
 
   /** Reads the transactions out of a bank / card export (the AI only sees the masked header rows). */
   async function readTransactions(fileName: string, data: ArrayBuffer) {
-    const sheets = readSpreadsheet(data);
+    const sheets = await readSpreadsheet(data);
     if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
     setStep({ kind: 'working', message: 'מזהה את מבנה הקובץ…' });
 
@@ -219,6 +242,7 @@ export default function ImportScreen() {
       const err = analyzed.find((a) => 'error' in a && a.error);
       if (err && 'error' in err) throw new Error(err.error);
       const type = analyzed[0]?.mapping?.source_type;
+      if (type === 'investments') throw new SheetIsReport();
       if (type === 'insurance_list') throw new Error('זה קובץ ביטוחים מהר הביטוח. ניתוח ביטוחים יגיע בשלב הבא.');
       throw new Error('לא הצלחתי לזהות תנועות בקובץ. אם זה ייצוא מהבנק או מחברת האשראי, שלחו לי דוגמה ואוסיף תמיכה.');
     }
@@ -529,7 +553,7 @@ export default function ImportScreen() {
           {expected === 'bank' || expected === 'credit_card'
             ? 'קובץ Excel מהאתר'
             : expected
-              ? 'קובץ PDF של הדוח'
+              ? 'קובץ PDF או Excel של הדוח'
               : 'Excel מהבנק או מכרטיס האשראי, או PDF של דוח פנסיה, השתלמות, גמל או משכנתא'}
         </Text>
       </Pressable>
@@ -878,4 +902,11 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
       </Modal>
     </View>
   );
+}
+
+/** The spreadsheet holds a report (e.g. investment holdings), not bank / card transactions. */
+class SheetIsReport extends Error {
+  constructor() {
+    super('זה דוח אחזקות ולא קובץ תנועות. במצב "רק לתובנות" אפשר להעלות אותו כ-PDF.');
+  }
 }
