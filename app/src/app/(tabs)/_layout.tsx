@@ -29,7 +29,8 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: dueCount === 0 ? 'חשבונות' : dueCount === 1 ? 'חשבונות, דוח אחד לעדכון' : `חשבונות, ${dueCount} דוחות לעדכון`,
         }}
       />
-      <Tabs.Screen name="settings" options={{ title: 'הגדרות' }} />
+      {/* Settings has its own stack (menu → section pages) with its own header. */}
+      <Tabs.Screen name="settings" options={{ title: 'הגדרות', headerShown: false }} />
     </Tabs>
   );
 }

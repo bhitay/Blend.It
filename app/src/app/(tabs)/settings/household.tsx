@@ -1,19 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import InviteCard from '@/components/InviteCard';
 import JoinRequests from '@/components/JoinRequests';
-import ReminderSettings from '@/components/ReminderSettings';
-import { Button, Card, Chips, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
+import { Card, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { removeMember, setMemberColor } from '@/lib/api';
 import { colorOf, PALETTE, takenBy, tint } from '@/lib/memberColors';
-import { useHousehold, useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
-import { useTheme, type ThemePref } from '@/lib/theme';
-import { versionLine } from '@/lib/version';
+import { useHousehold } from '@/lib/session';
 
-export default function Settings() {
+export default function HouseholdSettings() {
   const { household, members, userId, refreshHousehold } = useHousehold();
   const isOwner = members.find((m) => m.user_id === userId)?.role === 'owner';
   const [removing, setRemoving] = useState(false);
@@ -54,13 +49,10 @@ export default function Settings() {
       setRemoving(false);
     }
   }
-  const { mfaEnabled } = useSession();
-  const theme = useTheme();
 
   return (
     <Screen>
       <JoinRequests />
-      <SectionTitle>משק הבית</SectionTitle>
       <Card>
         <Text style={{ fontSize: 18, fontWeight: '700' }}>{household.name}</Text>
         {members.map((m) => {
@@ -148,55 +140,6 @@ export default function Settings() {
       <SectionTitle>הוספת חבר</SectionTitle>
       <InviteCard />
 
-      <ReminderSettings />
-
-      <SectionTitle>תצוגה</SectionTitle>
-      <Card style={{ gap: 10 }}>
-        <View style={[styles.row, { justifyContent: 'flex-start', gap: 10 }]}>
-          <Ionicons name={theme.dark ? 'moon' : 'sunny-outline'} size={22} color={colors.primary} />
-          <Text style={{ fontWeight: '600', flex: 1 }}>מצב לילה</Text>
-        </View>
-        <Chips
-          options={[
-            { id: 'light', label: 'בהיר' },
-            { id: 'dark', label: 'כהה' },
-            { id: 'system', label: 'לפי הטלפון' },
-          ]}
-          value={theme.pref}
-          onChange={(v) => theme.setPref(v as ThemePref)}
-        />
-        <Text style={[styles.muted, { fontSize: 12 }]}>נשמר במכשיר הזה בלבד. "לפי הטלפון" עובר לכהה כשהטלפון במצב כהה.</Text>
-      </Card>
-
-      <SectionTitle>אבטחה</SectionTitle>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/mfa-setup')}>
-        <Card style={[styles.row, { paddingVertical: 14 }] as never}>
-          <Ionicons name={mfaEnabled ? 'shield-checkmark' : 'shield-outline'} size={22} color={mfaEnabled ? colors.positive : colors.warning} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontWeight: '600' }}>אימות דו-שלבי</Text>
-            <Text style={[styles.muted, { fontSize: 13 }]}>{mfaEnabled ? 'פעיל' : 'כבוי. מומלץ להפעיל'}</Text>
-          </View>
-          <Ionicons name="chevron-back" size={18} color={colors.muted} />
-        </Card>
-      </Pressable>
-
-      <Pressable accessibilityRole="button" onPress={() => router.push('/face-id')}>
-        <Card style={[styles.row, { paddingVertical: 14 }] as never}>
-          <Ionicons name="scan-outline" size={22} color={colors.primary} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontWeight: '600' }}>Face ID</Text>
-            <Text style={[styles.muted, { fontSize: 13 }]}>כניסה ונעילת האפליקציה</Text>
-          </View>
-          <Ionicons name="chevron-back" size={18} color={colors.muted} />
-        </Card>
-      </Pressable>
-
-      <Button title="התנתקות" variant="danger" onPress={() => supabase.auth.signOut()} />
-
-      <View style={{ alignItems: 'center', gap: 2, marginTop: 4 }}>
-        <Text style={[styles.muted, { fontSize: 12, fontWeight: '700' }]}>BlendIt</Text>
-        <Text style={[styles.muted, { fontSize: 12 }]}>{versionLine()}</Text>
-      </View>
     </Screen>
   );
 }
