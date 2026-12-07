@@ -30,7 +30,6 @@ function RootNavigator() {
   const { locked } = usePrivacy();
   if (!isConfigured) return <NotConfigured />;
   if (loading) return <Loading />;
-  if (locked && !mfaRequired) return <LockScreen />;
   if (session && !mfaRequired && !household && loadError) {
     return <LoadFailed message={loadError} onRetry={refreshHousehold} />;
   }
@@ -38,39 +37,51 @@ function RootNavigator() {
   const signedIn = Boolean(session);
   const verified = signedIn && !mfaRequired;
   const ready = verified && Boolean(household);
+  // The lock covers the app instead of replacing it, so unlocking returns to the same page,
+  // scroll position and back stack (only a full close of the app starts over).
+  const covered = locked && !mfaRequired;
 
   return (
-    <Stack
-      screenOptions={{
-        headerTitleAlign: 'center',
-        headerStyle: { backgroundColor: colors.bg },
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: colors.bg },
-        headerRight: () => <PrivacyToggle />,
-      }}
-    >
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-      </Stack.Protected>
-      <Stack.Protected guard={signedIn && mfaRequired}>
-        <Stack.Screen name="mfa-verify" options={{ headerShown: false }} />
-      </Stack.Protected>
-      <Stack.Protected guard={verified && !household}>
-        <Stack.Screen name="onboarding" options={{ title: 'משק הבית שלכם', headerRight: () => null }} />
-      </Stack.Protected>
-      <Stack.Protected guard={ready}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="account/new" options={{ title: 'חשבון חדש', presentation: 'modal' }} />
-        <Stack.Screen name="account/[id]" options={{ title: '' }} />
-        <Stack.Screen name="account/edit" options={{ title: 'עריכת חשבון', presentation: 'modal' }} />
-        <Stack.Screen name="group/[id]" options={{ title: '' }} />
-        <Stack.Screen name="mfa-setup" options={{ title: 'אימות דו-שלבי', presentation: 'modal' }} />
-        <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
-        <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
-        <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
-      </Stack.Protected>
-    </Stack>
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} aria-hidden={covered} pointerEvents={covered ? 'none' : 'auto'}>
+        <Stack
+          screenOptions={{
+            headerTitleAlign: 'center',
+            headerStyle: { backgroundColor: colors.bg },
+            headerShadowVisible: false,
+            headerBackButtonDisplayMode: 'minimal',
+            contentStyle: { backgroundColor: colors.bg },
+            headerRight: () => <PrivacyToggle />,
+          }}
+        >
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && mfaRequired}>
+            <Stack.Screen name="mfa-verify" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={verified && !household}>
+            <Stack.Screen name="onboarding" options={{ title: 'משק הבית שלכם', headerRight: () => null }} />
+          </Stack.Protected>
+          <Stack.Protected guard={ready}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="account/new" options={{ title: 'חשבון חדש', presentation: 'modal' }} />
+            <Stack.Screen name="account/[id]" options={{ title: '' }} />
+            <Stack.Screen name="account/edit" options={{ title: 'עריכת חשבון', presentation: 'modal' }} />
+            <Stack.Screen name="group/[id]" options={{ title: '' }} />
+            <Stack.Screen name="mfa-setup" options={{ title: 'אימות דו-שלבי', presentation: 'modal' }} />
+            <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
+            <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
+            <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
+          </Stack.Protected>
+        </Stack>
+      </View>
+      {covered ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>
+          <LockScreen />
+        </View>
+      ) : null}
+    </View>
   );
 }
 

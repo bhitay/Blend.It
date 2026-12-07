@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -8,6 +8,7 @@ import {
   Text as RNText,
   TextInput,
   View,
+  type ScrollViewInstance,
   type TextInputProps,
   type TextProps,
   type ViewStyle,
@@ -41,6 +42,9 @@ const lightColors = {
   warnDot: '#F79009',
   goodBg: '#ECFDF3',
   goodBorder: '#ABEFC6',
+  /** "Good to know" insights: blue, so they don't look like the green "what's good" ones. */
+  info: '#175CD3',
+  infoBg: '#EFF8FF',
   dangerBg: '#FEF3F2',
   dangerBorder: '#FECDCA',
   /** Mortgage rows inside a property, and the bank's share of a property. */
@@ -80,6 +84,8 @@ const darkColors: Palette = {
   warnDot: '#FDB022',
   goodBg: '#10291D',
   goodBorder: '#1F5A3B',
+  info: '#53B1FD',
+  infoBg: '#102A43',
   dangerBg: '#2D1715',
   dangerBorder: '#5E2A25',
   mortgageBg: '#241A1A',
@@ -121,15 +127,18 @@ export function Screen({
   children,
   scroll = true,
   edges = ['bottom'],
+  scrollRef,
 }: {
   children: ReactNode;
   scroll?: boolean;
   edges?: ('top' | 'bottom')[];
+  /** To scroll the page from code (e.g. to a section that just appeared). */
+  scrollRef?: Ref<ScrollViewInstance>;
 }) {
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (

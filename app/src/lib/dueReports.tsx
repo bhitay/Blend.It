@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { fetchAccounts } from './api';
+import { fetchAccounts, fetchReportFrequencies } from './api';
 import { todayISO } from './format';
 import { fetchImports } from './imports';
 import { reportsDue, type DueItem } from './reportDue';
@@ -29,8 +29,14 @@ export function DueReportsProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!householdId) return setItems([]);
     try {
-      const [accounts, imports] = await Promise.all([fetchAccounts(householdId), fetchImports(householdId)]);
-      setItems(reportsDue(accounts, imports, todayISO(), household?.report_frequencies ?? null));
+      // The frequencies are read fresh too: they're shared, and another member may have changed
+      // them since this phone loaded the household (otherwise two phones could disagree).
+      const [accounts, imports, frequencies] = await Promise.all([
+        fetchAccounts(householdId),
+        fetchImports(householdId),
+        fetchReportFrequencies(householdId).catch(() => household?.report_frequencies ?? null),
+      ]);
+      setItems(reportsDue(accounts, imports, todayISO(), frequencies));
     } catch (e) {
       console.warn('checking due reports failed', e); // keep the last result
     }

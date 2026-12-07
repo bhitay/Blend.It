@@ -16,7 +16,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 function groupStyle(level: InsightItem['level']): { label: string; icon: IconName; color: string; tint: string } {
   if (level === 'warn') return { label: 'לשיפור', icon: 'trending-up', color: colors.warning, tint: colors.warnBg };
   if (level === 'good') return { label: 'מה טוב', icon: 'checkmark-circle', color: colors.positive, tint: colors.goodBg };
-  return { label: 'כדאי לדעת', icon: 'information-circle', color: colors.primary, tint: colors.primarySoft };
+  return { label: 'כדאי לדעת', icon: 'information-circle', color: colors.info, tint: colors.infoBg };
 }
 
 const ORDER: InsightItem['level'][] = ['warn', 'good', 'info'];

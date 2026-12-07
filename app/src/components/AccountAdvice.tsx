@@ -6,7 +6,7 @@
 // household member. Saving them means the AI isn't asked again each time the page opens.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import AdviceView from './AdviceView';
 import { Button, colors, ErrorText, SectionTitle, Text, styles } from './ui';
@@ -33,13 +33,18 @@ export default function AccountAdvice({
   history,
   dialogOpen,
   onCloseDialog,
+  onShow,
 }: {
   account: Account;
   history: Snapshot[];
   dialogOpen: boolean;
   onCloseDialog: () => void;
+  /** New insights are on the page: scroll to this y (the section's top inside the page). */
+  onShow?: (y: number) => void;
 }) {
   const [saved, setSaved] = useState<AccountInsight | null>(null);
+  const sectionY = useRef<number | null>(null);
+  const scrollWhenLaidOut = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +75,9 @@ export default function AccountAdvice({
       const next: AccountInsight = { advice, digest, data_as_of: dataDate(account), created_at: new Date().toISOString() };
       setSaved(next); // shown right away, even if saving fails
       onCloseDialog();
+      // Take the user to the new insights (the section may not be laid out yet the first time).
+      if (sectionY.current != null) onShow?.(sectionY.current);
+      else scrollWhenLaidOut.current = true;
       await saveAccountInsight({ accountId: account.id, householdId: account.household_id, advice, digest, dataAsOf: next.data_as_of }).catch(() =>
         setError('התובנות לא נשמרו (צריך להריץ את מיגרציה 0010). הן יוצגו עד שתצאו מהדף.'),
       );
@@ -86,7 +94,16 @@ export default function AccountAdvice({
   return (
     <>
       {saved ? (
-        <>
+        <View
+          style={{ gap: 16 }}
+          onLayout={(e) => {
+            sectionY.current = e.nativeEvent.layout.y;
+            if (scrollWhenLaidOut.current) {
+              scrollWhenLaidOut.current = false;
+              onShow?.(sectionY.current);
+            }
+          }}
+        >
           <SectionTitle>תובנות AI</SectionTitle>
           <AdviceView
             advice={saved.advice}
@@ -102,7 +119,7 @@ export default function AccountAdvice({
               <Text style={{ flex: 1, fontSize: 13, color: colors.warning }}>יש נתונים חדשים מאז. אפשר לרענן את התובנות מהתפריט ⋯ למעלה.</Text>
             </View>
           ) : null}
-        </>
+        </View>
       ) : null}
       {!dialogOpen ? <ErrorText>{error}</ErrorText> : null}
 

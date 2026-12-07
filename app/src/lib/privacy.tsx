@@ -1,7 +1,7 @@
 // Privacy mode and app lock.
 //
-// - Amounts are blurred until the user taps the eye. Hidden on every launch and again
-//   whenever the app goes to the background (switching apps, locking the phone).
+// - Amounts are blurred until the user taps the eye. Hidden on every launch; switching to
+//   another app and back keeps the choice (only a full close of the app hides them again).
 // - Optionally (per device, in settings): the whole app locks behind Face ID on launch
 //   and on every return. The eye itself never asks for Face ID.
 //
@@ -45,8 +45,10 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  const hide = useCallback(() => {
-    setHidden(true);
+  const hide = useCallback(() => setHidden(true), []);
+
+  /** The app went to the background: lock it (if the lock is on). Amounts stay as they were. */
+  const backgrounded = useCallback(() => {
     if (settingsRef.current.appLock) setLocked(true);
   }, []);
 
@@ -78,20 +80,20 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
     if (Platform.OS === 'web') {
       if (typeof document === 'undefined') return;
       const onVisibility = () => {
-        if (document.visibilityState === 'hidden') hide();
+        if (document.visibilityState === 'hidden') backgrounded();
       };
       document.addEventListener('visibilitychange', onVisibility);
-      window.addEventListener('pagehide', hide);
+      window.addEventListener('pagehide', backgrounded);
       return () => {
         document.removeEventListener('visibilitychange', onVisibility);
-        window.removeEventListener('pagehide', hide);
+        window.removeEventListener('pagehide', backgrounded);
       };
     }
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') hide();
+      if (state !== 'active') backgrounded();
     });
     return () => sub.remove();
-  }, [hide]);
+  }, [backgrounded]);
 
   return (
     <Ctx.Provider value={{ hidden, toggle, hide, locked: locked && Boolean(session), unlock, settings, updateSettings, signedInJustNow }}>

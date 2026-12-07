@@ -2,7 +2,7 @@
 // account reports (per household).
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 import { KINDS, type AccountKind } from '@/lib/accountKinds';
@@ -79,13 +79,26 @@ export function ReportFrequencies() {
   const [showAll, setShowAll] = useState(false);
   const [picking, setPicking] = useState<AccountKind | null>(null);
   const freqs: KindFrequencies = household.report_frequencies ?? {};
+  // When the picker opened: the tap that opens it must not also land on an option under the finger.
+  const openedAt = useRef(0);
+
+  // Show what's saved now: another member may have changed it since this phone loaded the household.
+  useEffect(() => {
+    refreshHousehold().catch(() => {});
+  }, [refreshHousehold]);
 
   useEffect(() => {
     fetchAccounts(household.id)
       .then((list) => setOwned([...new Set(list.filter((a) => !a.archived).map((a) => a.kind))]))
       .catch(() => setOwned([]));
   }, [household.id]);
+  function openPicker(kind: AccountKind) {
+    openedAt.current = Date.now();
+    setPicking(kind);
+  }
+
   async function choose(kind: AccountKind, choice: Frequency | 'default') {
+    if (Date.now() - openedAt.current < 400) return;
     setPicking(null);
     setError(null);
     const next: KindFrequencies = { ...freqs };
@@ -115,7 +128,7 @@ export function ReportFrequencies() {
             key={k}
             accessibilityRole="button"
             accessibilityLabel={`${KINDS[k].label}: ${value}`}
-            onPress={() => setPicking(k)}
+            onPress={() => openPicker(k)}
             style={[styles.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}
           >
             <Text style={{ fontWeight: '600', flex: 1 }}>{KINDS[k].label}</Text>

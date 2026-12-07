@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { PrivateText } from '@/components/PrivateText';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, Modal, Platform, Pressable, View, type ScrollViewInstance } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
 import AccountAdvice, { accountCanAdvise } from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
@@ -33,6 +33,7 @@ export default function AccountDetails() {
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [txns, setTxns] = useState<Transaction[]>([]);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [all, setAll] = useState<Account[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,7 +109,7 @@ export default function AccountDetails() {
   }
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       <Stack.Screen options={{ title: account.name, headerRight: () => editButton }} />
       <Card style={{ overflow: 'hidden', paddingStart: 22 }}>
         <OwnerStripe ownerUserId={account.owner_user_id} width={7} />
@@ -178,7 +179,13 @@ export default function AccountDetails() {
       ) : null}
 
       {account.kind !== 'real_estate' ? (
-        <AccountAdvice account={account} history={history} dialogOpen={adviceOpen} onCloseDialog={() => setAdviceOpen(false)} />
+        <AccountAdvice
+          account={account}
+          history={history}
+          dialogOpen={adviceOpen}
+          onCloseDialog={() => setAdviceOpen(false)}
+          onShow={(y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true })}
+        />
       ) : null}
 
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
