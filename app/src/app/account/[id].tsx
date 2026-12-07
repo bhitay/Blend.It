@@ -4,6 +4,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
+import AccountAdvice from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
 import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
@@ -177,6 +178,8 @@ export default function AccountDetails() {
           ))}
         </>
       ) : null}
+
+      {account.kind !== 'real_estate' ? <AccountAdvice account={account} history={history} transactions={txns.length} /> : null}
 
       {KINDS[account.kind].report ? (
         <>

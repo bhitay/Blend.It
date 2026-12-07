@@ -166,7 +166,7 @@ export const adviceSchema = {
     },
     findings: {
       type: 'array',
-      description: '3 to 7 findings, most important first. Include what is good, not only what to improve.',
+      description: '4 to 8 findings, most important first, each about one topic. Include what is good, not only what to improve.',
       items: {
         type: 'object',
         properties: {

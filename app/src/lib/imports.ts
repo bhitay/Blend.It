@@ -1,6 +1,7 @@
 import type { AccountKind } from './accountKinds';
 import { supabase } from './supabase';
 import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type Sheet, type TableMapping } from './importer';
+import type { AccountSnapshot } from './accountAdvice';
 import type { Advice, SpendingDigest } from './quickInsights';
 
 // Same origin on web (Vercel serves the app and /api). A native build sets EXPO_PUBLIC_API_URL.
@@ -320,6 +321,11 @@ export async function adviseDocument(fileName: string, pdfBase64: string): Promi
   return analyze<Advice>({ task: 'advise', fileName, pdfBase64 });
 }
 
+/** AI insights on a report exported as Excel (e.g. portfolio holdings), sent as tables. */
+export async function adviseSheetReport(fileName: string, sheets: Sheet[]): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName, sheets });
+}
+
 /** AI insights on a spending digest computed on the device (the transactions themselves are not sent). */
 export async function adviseSpending(fileName: string, digest: SpendingDigest): Promise<Advice> {
   return analyze<Advice>({ task: 'advise', fileName, digest });
@@ -336,4 +342,9 @@ export async function sendSampleReminder(): Promise<{ sentTo: string; items: num
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.error ?? `שגיאת שרת (${res.status})`);
   return payload;
+}
+
+/** Fresh AI insights on a saved account: what the app kept (report figures, balances, spending digest). */
+export async function adviseAccount(account: AccountSnapshot, digest: SpendingDigest | null): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName: account.account_type, account, digest: digest ?? undefined });
 }

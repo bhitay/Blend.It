@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import AdviceView from '@/components/AdviceView';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, type Account } from '@/lib/api';
 import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
@@ -23,6 +24,7 @@ import {
   adviseSpending,
   analyzeDocument,
   analyzeSheetReport,
+  adviseSheetReport,
   analyzeTable,
   categorizeOnly,
   categorizePending,
@@ -37,7 +39,6 @@ import { planReport, type PlannedProduct } from '@/lib/reportPlan';
 import { DueReportsCard } from '@/components/DueReports';
 import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
-import { InsightCounts, InsightList, type InsightItem } from '@/components/InsightList';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
 
@@ -145,7 +146,23 @@ export default function ImportScreen() {
       setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf, saved });
       return;
     }
-    const { mapping, transactions } = await readTransactions(fileName, data);
+    // A report exported as Excel (uploaded from a report product, or detected as holdings).
+    const sheetReport = async () => {
+      const sheets = await readSpreadsheet(data);
+      if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
+      setStep({ kind: 'working', message: 'מנתח את הדוח ומכין תובנות… (עד דקה)' });
+      const advice = await adviseSheetReport(fileName, sheets);
+      setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf, saved });
+    };
+    if (expected && expected !== 'bank' && expected !== 'credit_card') return sheetReport();
+    let read: Awaited<ReturnType<typeof readTransactions>>;
+    try {
+      read = await readTransactions(fileName, data);
+    } catch (e) {
+      if (e instanceof SheetIsReport) return sheetReport();
+      throw e;
+    }
+    const { mapping, transactions } = read;
     setStep({ kind: 'working', message: 'מסווג את התנועות…' });
     const source = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
     const cats = await categorizeOnly(
@@ -404,7 +421,11 @@ export default function ImportScreen() {
   if (step.kind === 'advice') {
     return (
       <Screen>
-        <AdviceView fileName={step.fileName} advice={step.advice} digest={step.digest} saved={step.saved} />
+        <AdviceView
+          advice={step.advice}
+          digest={step.digest}
+          note={step.saved ? { icon: 'checkmark-done-outline', text: `נשמר בחשבונות: ${step.fileName}` } : { icon: 'eye-off-outline', text: `לא נשמר באפליקציה: ${step.fileName}` }}
+        />
         <ErrorText>{error}</ErrorText>
         <Button title="סיום" onPress={() => setStep({ kind: 'idle' })} />
         {step.saved ? null : <Button title="בעצם כן לשמור בחשבונות" variant="secondary" onPress={saveAfterAll} />}
@@ -734,70 +755,6 @@ function Notice({ tone, children }: { tone: 'warning'; children: string }) {
   );
 }
 
-/** Insights on a file: header with the bottom line, key figures as tiles, then grouped bullets. */
-function AdviceView({ fileName, advice, digest, saved }: { fileName: string; advice: Advice; digest: SpendingDigest | null; saved: boolean }) {
-  const top = digest?.by_category.slice(0, 5) ?? [];
-  const maxCat = Math.max(1, ...top.map((c) => c.amount));
-  const items: InsightItem[] = advice.findings.map((f) => ({ level: f.level, title: f.title, points: f.points ?? [], action: f.action }));
-  return (
-    <>
-      <Card style={{ gap: 10 }}>
-        <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
-          <Ionicons name="sparkles" size={18} color={colors.primary} />
-          <Text style={{ fontSize: 19, fontWeight: '800', flex: 1 }}>{advice.title}</Text>
-        </View>
-        <PrivateText style={{ fontSize: 15, lineHeight: 22, color: colors.secondaryText }}>{advice.summary}</PrivateText>
-        <InsightCounts items={items} />
-        <View style={[styles.row, { gap: 6, justifyContent: 'flex-start' }]}>
-          <Ionicons name={saved ? 'checkmark-done-outline' : 'eye-off-outline'} size={14} color={colors.muted} />
-          <Text style={[styles.muted, { fontSize: 12, flex: 1 }]} numberOfLines={1}>
-            {saved ? `נשמר בחשבונות: ${fileName}` : `לא נשמר באפליקציה: ${fileName}`}
-          </Text>
-        </View>
-      </Card>
-
-      {advice.figures.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {advice.figures.map((f, i) => (
-            <View key={f.label + i} style={{ flexBasis: '47%', flexGrow: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 2 }}>
-              <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={2}>
-                {f.label}
-              </Text>
-              <PrivateText style={{ fontSize: 18, fontWeight: '800' }}>{f.value}</PrivateText>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {digest && top.length > 0 ? (
-        <Card style={{ gap: 10 }}>
-          <View style={styles.row}>
-            <Text style={{ fontWeight: '700' }}>{digest.source === 'credit_card' ? 'לאן הלכו החיובים' : 'לאן הלך הכסף'}</Text>
-            <PrivateText style={{ fontWeight: '800' }}>{formatMoney(digest.expenses)}</PrivateText>
-          </View>
-          {top.map((c) => (
-            <View key={c.category} style={{ gap: 4 }}>
-              <View style={styles.row}>
-                <Text style={{ flex: 1, fontSize: 14 }}>{c.category}</Text>
-                <Text style={{ fontSize: 12, color: colors.muted }}>{`${Math.round(c.share * 100)}%`}</Text>
-                <PrivateText style={{ fontWeight: '600', fontSize: 14, minWidth: 80, textAlign: 'left' }}>{formatMoney(c.amount)}</PrivateText>
-              </View>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.subtle, overflow: 'hidden', flexDirection: 'row' }}>
-                <View style={{ width: `${(c.amount / maxCat) * 100}%`, backgroundColor: c.is_fixed ? colors.primary : colors.barSoft, borderRadius: 3 }} />
-              </View>
-            </View>
-          ))}
-          <Text style={[styles.muted, { fontSize: 12 }]}>
-            {`${formatDate(digest.period_from)} עד ${formatDate(digest.period_to)} · ${digest.transactions} תנועות${digest.income > 0 ? ` · הכנסות ${formatMoney(digest.income)}` : ''}`}
-          </Text>
-        </Card>
-      ) : null}
-
-      <InsightList items={items} />
-      <Text style={[styles.muted, { fontSize: 12 }]}>נוצר ב-AI. זה מידע כללי ולא ייעוץ פיננסי אישי.</Text>
-    </>
-  );
-}
 
 const MODES: { id: Mode; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'save', label: 'לשמור בחשבונות', hint: 'הנתונים נכנסים לחשבון ומתעדכנים באפליקציה', icon: 'cloud-upload-outline' },
@@ -907,6 +864,6 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 /** The spreadsheet holds a report (e.g. investment holdings), not bank / card transactions. */
 class SheetIsReport extends Error {
   constructor() {
-    super('זה דוח אחזקות ולא קובץ תנועות. במצב "רק לתובנות" אפשר להעלות אותו כ-PDF.');
+    super('זה דוח אחזקות ולא קובץ תנועות.');
   }
 }
