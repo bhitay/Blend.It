@@ -345,6 +345,43 @@ export async function fetchCategorizedTransactions(
   return rows.map((r) => ({ ...r, amount: Number(r.amount), is_fixed: Boolean(r.is_fixed), is_transfer: Boolean(r.is_transfer) }));
 }
 
+/** The latest AI insights saved for an account (migration 0010). */
+export type AccountInsight = {
+  advice: import('./quickInsights').Advice;
+  digest: import('./quickInsights').SpendingDigest | null;
+  data_as_of: string | null;
+  created_at: string;
+};
+
+/** null when none were saved yet, or before migration 0010 was run. */
+export async function fetchAccountInsight(accountId: string): Promise<AccountInsight | null> {
+  const { data, error } = await supabase.from('account_insights').select('advice, digest, data_as_of, created_at').eq('account_id', accountId).maybeSingle();
+  if (error) return null;
+  return (data as AccountInsight | null) ?? null;
+}
+
+export async function saveAccountInsight(input: {
+  accountId: string;
+  householdId: string;
+  advice: AccountInsight['advice'];
+  digest: AccountInsight['digest'];
+  dataAsOf: string | null;
+}): Promise<void> {
+  check(
+    await supabase.from('account_insights').upsert(
+      {
+        account_id: input.accountId,
+        household_id: input.householdId,
+        advice: input.advice,
+        digest: input.digest,
+        data_as_of: input.dataAsOf,
+        created_at: new Date().toISOString(),
+      },
+      { onConflict: 'account_id' },
+    ),
+  );
+}
+
 export type SyncStatus = {
   institution: string;
   label: string | null;

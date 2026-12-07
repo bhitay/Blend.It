@@ -1,32 +1,61 @@
-// "תובנות AI עדכניות" on an account's page: fresh insights from what the app saved for it
-// (the latest report's figures, the balance over time, the saved transactions). No new file needed.
+// AI insights on an account's page, built from what the app saved for it (the latest report's
+// figures, the balance over time, the saved transactions). No new file needed.
+//
+// Started from the "⋯" menu in the header: a dialog explains and asks; the result is saved
+// (account_insights, migration 0010) and stays on the page until the next refresh, for every
+// household member. Saving them means the AI isn't asked again each time the page opens.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import AdviceView from './AdviceView';
-import { Button, Card, colors, ErrorText, SectionTitle, Text, styles } from './ui';
+import { Button, colors, ErrorText, SectionTitle, Text, styles } from './ui';
 import { accountSnapshot, canAdvise } from '@/lib/accountAdvice';
-import { fetchCategorizedTransactions, type Account, type Snapshot } from '@/lib/api';
+import { fetchAccountInsight, fetchCategorizedTransactions, saveAccountInsight, type Account, type AccountInsight, type Snapshot } from '@/lib/api';
 import { formatDate, todayISO } from '@/lib/format';
 import { adviseAccount } from '@/lib/imports';
-import { spendingDigest, type Advice, type MerchantCategory, type SpendingDigest } from '@/lib/quickInsights';
+import { spendingDigest, type MerchantCategory, type SpendingDigest } from '@/lib/quickInsights';
 
 const SPENDING_MONTHS = 6;
 
-export default function AccountAdvice({ account, history, transactions }: { account: Account; history: Snapshot[]; transactions: number }) {
+/** Whether the "AI insights" menu item makes sense for this account. */
+export function accountCanAdvise(account: Account, history: Snapshot[], transactions: number): boolean {
+  return account.kind !== 'real_estate' && canAdvise(accountSnapshot(account, history, todayISO()), transactions);
+}
+
+/** The date of the data the insights are built from. */
+function dataDate(account: Account): string | null {
+  return account.details?.as_of ?? account.balance_as_of ?? null;
+}
+
+export default function AccountAdvice({
+  account,
+  history,
+  dialogOpen,
+  onCloseDialog,
+}: {
+  account: Account;
+  history: Snapshot[];
+  dialogOpen: boolean;
+  onCloseDialog: () => void;
+}) {
+  const [saved, setSaved] = useState<AccountInsight | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ advice: Advice; digest: SpendingDigest | null } | null>(null);
 
-  const today = todayISO();
-  const snapshot = accountSnapshot(account, history, today);
-  if (!canAdvise(snapshot, transactions)) return null;
+  useEffect(() => {
+    let alive = true;
+    fetchAccountInsight(account.id).then((x) => alive && setSaved(x));
+    return () => {
+      alive = false;
+    };
+  }, [account.id]);
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
+      const today = todayISO();
       let digest: SpendingDigest | null = null;
       if (account.kind === 'bank' || account.kind === 'credit_card') {
         const since = new Date(Date.parse(`${today}T00:00:00Z`) - SPENDING_MONTHS * 31 * 86_400_000).toISOString().slice(0, 10);
@@ -37,7 +66,13 @@ export default function AccountAdvice({ account, history, transactions }: { acco
           digest = spendingDigest(txns, (d) => cats.get(d), account.kind);
         }
       }
-      setResult({ advice: await adviseAccount(snapshot, digest), digest });
+      const advice = await adviseAccount(accountSnapshot(account, history, today), digest);
+      const next: AccountInsight = { advice, digest, data_as_of: dataDate(account), created_at: new Date().toISOString() };
+      setSaved(next); // shown right away, even if saving fails
+      onCloseDialog();
+      await saveAccountInsight({ accountId: account.id, householdId: account.household_id, advice, digest, dataAsOf: next.data_as_of }).catch(() =>
+        setError('התובנות לא נשמרו (צריך להריץ את מיגרציה 0010). הן יוצגו עד שתצאו מהדף.'),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -45,41 +80,67 @@ export default function AccountAdvice({ account, history, transactions }: { acco
     }
   }
 
-  const asOf = account.details?.as_of ?? account.balance_as_of;
+  const latest = dataDate(account);
+  const stale = saved && latest && saved.data_as_of && latest > saved.data_as_of;
+
   return (
     <>
-      <SectionTitle>תובנות AI</SectionTitle>
-      {result ? (
-        <AdviceView
-          advice={result.advice}
-          digest={result.digest}
-          note={{ icon: 'time-outline', text: `מבוסס על הנתונים שנשמרו${asOf ? `, מעודכנים ל-${formatDate(asOf)}` : ''}` }}
-        />
-      ) : (
-        <Card style={{ gap: 10 }}>
-          <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
-            <Ionicons name="sparkles" size={18} color={colors.primary} />
-            <Text style={{ fontWeight: '700', flex: 1 }}>המלצות מעודכנות בלי להעלות קובץ</Text>
-          </View>
-          <Text style={[styles.muted, { fontSize: 13 }]}>
-            {account.kind === 'bank' || account.kind === 'credit_card'
-              ? `ניתוח של התנועות שנשמרו ב-${SPENDING_MONTHS} החודשים האחרונים ושל היתרה לאורך זמן.`
-              : account.kind === 'investment'
-                ? 'ניתוח של הנתונים שנשמרו מהדוח האחרון ושל השווי לאורך זמן. הקובץ עצמו לא נשמר, ולכן כל נייר בתיק לא נכלל. לניתוח מלא של האחזקות: "רק לתובנות" בייבוא.'
-                : 'ניתוח של הנתונים שנשמרו מהדוח האחרון ושל היתרה לאורך זמן.'}
-          </Text>
-          {busy ? (
-            <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingVertical: 8 }]}>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={styles.muted}>מכין תובנות… (עד דקה)</Text>
+      {saved ? (
+        <>
+          <SectionTitle>תובנות AI</SectionTitle>
+          <AdviceView
+            advice={saved.advice}
+            digest={saved.digest}
+            note={{
+              icon: 'time-outline',
+              text: `נוצרו ב-${formatDate(saved.created_at.slice(0, 10))}${saved.data_as_of ? ` · לפי נתונים מ-${formatDate(saved.data_as_of)}` : ''}`,
+            }}
+          />
+          {stale ? (
+            <View style={[styles.row, { justifyContent: 'flex-start', gap: 6 }]}>
+              <Ionicons name="refresh-circle-outline" size={16} color={colors.warning} />
+              <Text style={{ flex: 1, fontSize: 13, color: colors.warning }}>יש נתונים חדשים מאז. אפשר לרענן את התובנות מהתפריט ⋯ למעלה.</Text>
             </View>
-          ) : (
-            <Button title="קבלת תובנות AI" onPress={run} />
-          )}
-          <ErrorText>{error}</ErrorText>
-        </Card>
-      )}
-      {result ? <Button title="רענון התובנות" variant="secondary" onPress={run} loading={busy} /> : null}
+          ) : null}
+        </>
+      ) : null}
+      {!dialogOpen ? <ErrorText>{error}</ErrorText> : null}
+
+      <Modal visible={dialogOpen} transparent animationType="fade" onRequestClose={() => { if (!busy) onCloseDialog(); }}>
+        <Pressable
+          accessibilityLabel="סגירה"
+          onPress={() => { if (!busy) onCloseDialog(); }}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}
+        >
+          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+            <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
+              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>המלצות מעודכנות בלי להעלות קובץ</Text>
+            </View>
+            <Text style={{ fontSize: 14, lineHeight: 21, color: colors.secondaryText }}>
+              {account.kind === 'bank' || account.kind === 'credit_card'
+                ? `ניתוח של התנועות שנשמרו ב-${SPENDING_MONTHS} החודשים האחרונים ושל היתרה לאורך זמן.`
+                : account.kind === 'investment'
+                  ? 'ניתוח של הנתונים שנשמרו מהדוח האחרון ושל השווי לאורך זמן. הקובץ עצמו לא נשמר, ולכן כל נייר בתיק לא נכלל. לניתוח מלא של האחזקות: "רק לתובנות" בייבוא.'
+                  : 'ניתוח של הנתונים שנשמרו מהדוח האחרון ושל היתרה לאורך זמן.'}
+            </Text>
+            <Text style={[styles.muted, { fontSize: 12 }]}>
+              {saved
+                ? `התובנות יחליפו את הקודמות (מ-${formatDate(saved.created_at.slice(0, 10))}) ויישמרו בדף החשבון.`
+                : 'התובנות יישמרו בדף החשבון, וגם בני הבית האחרים יראו אותן.'}
+            </Text>
+            {busy ? (
+              <View style={[styles.row, { justifyContent: 'center', gap: 8, paddingVertical: 10 }]}>
+                <ActivityIndicator color={colors.primary} />
+                <Text style={styles.muted}>מכין תובנות… (עד דקה)</Text>
+              </View>
+            ) : (
+              <Button title={saved ? 'הפקת תובנות חדשות' : 'הפקת תובנות'} onPress={run} />
+            )}
+            {dialogOpen ? <ErrorText>{error}</ErrorText> : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </>
   );
 }

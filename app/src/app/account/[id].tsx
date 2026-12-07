@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { PrivateText } from '@/components/PrivateText';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Platform, Pressable, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, View } from 'react-native';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
-import AccountAdvice from '@/components/AccountAdvice';
+import AccountAdvice, { accountCanAdvise } from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
 import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
@@ -37,6 +37,8 @@ export default function AccountDetails() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [adviceOpen, setAdviceOpen] = useState(false);
   const { byAccount } = useDueReports();
   const due = byAccount(id);
 
@@ -67,12 +69,8 @@ export default function AccountDetails() {
   const editButton = (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
     <PrivacyToggle />
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/account/edit', params: { id: account.id } })}
-      hitSlop={10}
-    >
-      <Text style={{ color: colors.primary, fontWeight: '600' }}>עריכה</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="אפשרויות" onPress={() => setMenuOpen(true)} hitSlop={10} style={{ paddingHorizontal: 4 }}>
+      <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.primary} />
     </Pressable>
     </View>
   );
@@ -179,7 +177,56 @@ export default function AccountDetails() {
         </>
       ) : null}
 
-      {account.kind !== 'real_estate' ? <AccountAdvice account={account} history={history} transactions={txns.length} /> : null}
+      {account.kind !== 'real_estate' ? (
+        <AccountAdvice account={account} history={history} dialogOpen={adviceOpen} onCloseDialog={() => setAdviceOpen(false)} />
+      ) : null}
+
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Pressable accessibilityLabel="סגירה" onPress={() => setMenuOpen(false)} style={{ flex: 1 }}>
+          {/* Under the "⋯" button: the header's end side, which is the left on screen in Hebrew. */}
+          <View
+            style={{
+              position: 'absolute',
+              top: 52,
+              ...(Platform.OS === 'web' ? { left: 12 } : { end: 12 }),
+              minWidth: 210,
+              backgroundColor: colors.card,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: colors.border,
+              paddingVertical: 4,
+              shadowColor: '#000',
+              shadowOpacity: 0.18,
+              shadowRadius: 14,
+              shadowOffset: { width: 0, height: 4 },
+            }}
+          >
+            {[
+              ...(accountCanAdvise(account, history, txns.length)
+                ? [{ icon: 'sparkles-outline' as const, label: 'קבלת תובנות AI', onPress: () => setAdviceOpen(true) }]
+                : []),
+              { icon: 'create-outline' as const, label: 'עריכה', onPress: () => router.push({ pathname: '/account/edit', params: { id: account.id } }) },
+            ].map((item, i) => (
+              <Pressable
+                key={item.label}
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  setMenuOpen(false);
+                  item.onPress();
+                }}
+                style={({ pressed }) => [
+                  styles.row,
+                  { justifyContent: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border },
+                  pressed ? { backgroundColor: colors.subtle } : null,
+                ]}
+              >
+                <Ionicons name={item.icon} size={19} color={colors.primary} />
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
 
       {KINDS[account.kind].report ? (
         <>
