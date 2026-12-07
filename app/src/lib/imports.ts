@@ -1,6 +1,7 @@
 import type { AccountKind } from './accountKinds';
 import { supabase } from './supabase';
 import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type Sheet, type TableMapping } from './importer';
+import type { AccountSnapshot } from './accountAdvice';
 import type { Advice, SpendingDigest } from './quickInsights';
 
 // Same origin on web (Vercel serves the app and /api). A native build sets EXPO_PUBLIC_API_URL.
@@ -341,4 +342,9 @@ export async function sendSampleReminder(): Promise<{ sentTo: string; items: num
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.error ?? `שגיאת שרת (${res.status})`);
   return payload;
+}
+
+/** Fresh AI insights on a saved account: what the app kept (report figures, balances, spending digest). */
+export async function adviseAccount(account: AccountSnapshot, digest: SpendingDigest | null): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName: account.account_type, account, digest: digest ?? undefined });
 }

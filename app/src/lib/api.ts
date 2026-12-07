@@ -328,6 +328,23 @@ export async function fetchTransactions(accountId: string, limit = 100): Promise
   }));
 }
 
+/** Saved transactions with their categories since a date, for the account's AI insights. */
+export async function fetchCategorizedTransactions(
+  accountId: string,
+  since: string,
+): Promise<{ date: string; amount: number; description: string; category: string | null; is_fixed: boolean; is_transfer: boolean }[]> {
+  const rows = check(
+    await supabase
+      .from('transactions')
+      .select('date, amount, description, category, is_fixed, is_transfer')
+      .eq('account_id', accountId)
+      .gte('date', since)
+      .order('date', { ascending: false })
+      .limit(3000),
+  ) as { date: string; amount: number; description: string; category: string | null; is_fixed: boolean | null; is_transfer: boolean | null }[];
+  return rows.map((r) => ({ ...r, amount: Number(r.amount), is_fixed: Boolean(r.is_fixed), is_transfer: Boolean(r.is_transfer) }));
+}
+
 export type SyncStatus = {
   institution: string;
   label: string | null;

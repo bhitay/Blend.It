@@ -64,13 +64,22 @@ things to improve (warn), each improvement with one clear next step. When unsure
 This is general information, not regulated personal advice: suggest consulting a licensed advisor before big moves, briefly, at most once.
 Privacy: never repeat names of people, employers or agents, ID / account / policy / phone numbers, or addresses.`;
 
+/** Same advice, for an account saved earlier: built from the figures the app kept, not the original file. */
+const ACCOUNT_ADVISE_PROMPT = ADVISE_PROMPT.replace(
+  'The user uploaded this file only to get your insights; the app does not save it.',
+  `The family asks for fresh insights on one of their saved accounts. The original report file is not stored: you get the figures
+the app saved from the latest report, the balance over time and, for a bank account or card, a digest of the saved transactions.
+Use the balance history for trends (growth, deposits that seem to have stopped, debt paid down). If something important can't be
+judged from these figures (e.g. single holdings of a portfolio), say briefly what to check in the next report instead of guessing.`,
+);
+
 // --- handler -------------------------------------------------------------------
 
 type Body =
   | { task: 'table'; fileName: string; rows: string[][] }
   | { task: 'document'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; expected?: string }
   | { task: 'categorize'; merchants: { name: string; source: string }[] }
-  | { task: 'advise'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; digest?: unknown };
+  | { task: 'advise'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; digest?: unknown; account?: unknown };
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -228,6 +237,18 @@ export async function POST(request: Request): Promise<Response> {
         } else if (sheetsText(body.sheets)) {
           // A report exported as Excel (e.g. holdings), sent as tables.
           content = [{ type: 'text', text: `${ADVISE_PROMPT}\n\nThe file is a spreadsheet export of a report. Its sheets, one row per line:\n\n${sheetsText(body.sheets)}\n\n${fileLine}` }];
+        } else if (body.account && typeof body.account === 'object') {
+          // An account the family saved earlier: the original file isn't stored, only what the app kept.
+          const account = JSON.stringify(body.account).slice(0, 12000);
+          const digest = body.digest && typeof body.digest === 'object' ? JSON.stringify(body.digest).slice(0, 20000) : null;
+          content = [
+            {
+              type: 'text',
+              text: `${ACCOUNT_ADVISE_PROMPT}\n\nWhat the app saved for this account (amounts in ILS):\n${account}${
+                digest ? `\n\nSpending digest of the saved transactions (expenses positive):\n${digest}` : ''
+              }`,
+            },
+          ];
         } else if (body.digest && typeof body.digest === 'object') {
           const digest = JSON.stringify(body.digest).slice(0, 20000);
           content = [
