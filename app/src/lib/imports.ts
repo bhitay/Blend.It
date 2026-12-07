@@ -320,6 +320,11 @@ export async function adviseDocument(fileName: string, pdfBase64: string): Promi
   return analyze<Advice>({ task: 'advise', fileName, pdfBase64 });
 }
 
+/** AI insights on a report exported as Excel (e.g. portfolio holdings), sent as tables. */
+export async function adviseSheetReport(fileName: string, sheets: Sheet[]): Promise<Advice> {
+  return analyze<Advice>({ task: 'advise', fileName, sheets });
+}
+
 /** AI insights on a spending digest computed on the device (the transactions themselves are not sent). */
 export async function adviseSpending(fileName: string, digest: SpendingDigest): Promise<Advice> {
   return analyze<Advice>({ task: 'advise', fileName, digest });

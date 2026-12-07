@@ -23,6 +23,7 @@ import {
   adviseSpending,
   analyzeDocument,
   analyzeSheetReport,
+  adviseSheetReport,
   analyzeTable,
   categorizeOnly,
   categorizePending,
@@ -145,7 +146,23 @@ export default function ImportScreen() {
       setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf, saved });
       return;
     }
-    const { mapping, transactions } = await readTransactions(fileName, data);
+    // A report exported as Excel (uploaded from a report product, or detected as holdings).
+    const sheetReport = async () => {
+      const sheets = await readSpreadsheet(data);
+      if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
+      setStep({ kind: 'working', message: 'מנתח את הדוח ומכין תובנות… (עד דקה)' });
+      const advice = await adviseSheetReport(fileName, sheets);
+      setStep({ kind: 'advice', fileName, advice, digest: null, data, isPdf, saved });
+    };
+    if (expected && expected !== 'bank' && expected !== 'credit_card') return sheetReport();
+    let read: Awaited<ReturnType<typeof readTransactions>>;
+    try {
+      read = await readTransactions(fileName, data);
+    } catch (e) {
+      if (e instanceof SheetIsReport) return sheetReport();
+      throw e;
+    }
+    const { mapping, transactions } = read;
     setStep({ kind: 'working', message: 'מסווג את התנועות…' });
     const source = mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
     const cats = await categorizeOnly(
@@ -907,6 +924,6 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 /** The spreadsheet holds a report (e.g. investment holdings), not bank / card transactions. */
 class SheetIsReport extends Error {
   constructor() {
-    super('זה דוח אחזקות ולא קובץ תנועות. במצב "רק לתובנות" אפשר להעלות אותו כ-PDF.');
+    super('זה דוח אחזקות ולא קובץ תנועות.');
   }
 }

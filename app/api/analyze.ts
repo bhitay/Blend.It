@@ -51,9 +51,15 @@ Act as a careful, independent Israeli personal-finance advisor talking to a fami
 - Pension / study fund / provident / insurance reports: management fees vs. what is common and negotiable in Israel today
   (e.g. pension fund fees on balance around 0.1%–0.3% and on deposits around 1%–2%), returns vs. the track's peers, the investment track
   vs. age and risk, insurance coverage in pension, liquidity dates, deposits that look missing or irregular.
+- Investment portfolio / holdings (תיק ני"ע, דוח אחזקות): diversification and concentration (single stocks, sectors, issuers
+  over ~10% of the portfolio), Israel vs. global exposure and currency (USD) exposure, cash sitting idle, the cost of each holding
+  (fund / ETF expense ratios — an index fund or ETF around 0.1%–0.3% vs. active funds of 0.5%–1.5%+), bank custody / management
+  fees (דמי ניהול / דמי משמרת, often negotiable or avoidable at a cheaper broker), holdings with large gains or losses and the 25% capital
+  gains tax (losses can offset gains in the same year), overlapping funds that hold the same index, and the overall risk vs. stocks / bonds mix.
+  Compute shares of the total yourself from the values in the file.
 - Mortgage / loan statements: the mix of tracks, interest rates vs. today's market, indexation risk, whether refinancing (מחזור) may be worth checking.
 - Bank / card spending digests: where the money goes, fixed vs. variable, subscriptions and fees that can be cut, savings rate, anything unusual.
-Be concrete and brief: short bullet points with the numbers from the file, never long paragraphs. Give both strengths (good) and
+Cover the file thoroughly: usually 5–8 findings, each about one specific topic. Be concrete and brief: short bullet points with the numbers from the file, never long paragraphs. Give both strengths (good) and
 things to improve (warn), each improvement with one clear next step. When unsure, say what to check instead of guessing.
 This is general information, not regulated personal advice: suggest consulting a licensed advisor before big moves, briefly, at most once.
 Privacy: never repeat names of people, employers or agents, ID / account / policy / phone numbers, or addresses.`;
@@ -64,7 +70,7 @@ type Body =
   | { task: 'table'; fileName: string; rows: string[][] }
   | { task: 'document'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; expected?: string }
   | { task: 'categorize'; merchants: { name: string; source: string }[] }
-  | { task: 'advise'; fileName: string; pdfBase64?: string; digest?: unknown };
+  | { task: 'advise'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; digest?: unknown };
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -219,6 +225,9 @@ export async function POST(request: Request): Promise<Response> {
             { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.pdfBase64 } },
             { type: 'text', text: `${ADVISE_PROMPT}\n\n${fileLine}` },
           ];
+        } else if (sheetsText(body.sheets)) {
+          // A report exported as Excel (e.g. holdings), sent as tables.
+          content = [{ type: 'text', text: `${ADVISE_PROMPT}\n\nThe file is a spreadsheet export of a report. Its sheets, one row per line:\n\n${sheetsText(body.sheets)}\n\n${fileLine}` }];
         } else if (body.digest && typeof body.digest === 'object') {
           const digest = JSON.stringify(body.digest).slice(0, 20000);
           content = [
