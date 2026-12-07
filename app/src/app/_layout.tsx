@@ -17,6 +17,9 @@ import NotConfigured from '@/components/NotConfigured';
 if (Platform.OS === 'web') {
   document.documentElement.dir = 'rtl';
   document.documentElement.lang = 'he';
+  // RN-web's I18nManager always says LTR, so the navigation headers drew the back arrow
+  // pointing left. Navigation reads its direction from here: report RTL so it points right.
+  I18nManager.getConstants = () => ({ isRTL: true, doLeftAndRightSwapInRTL: true });
 } else if (!I18nManager.isRTL) {
   I18nManager.allowRTL(true);
   I18nManager.forceRTL(true);
