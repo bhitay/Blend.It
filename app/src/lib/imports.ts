@@ -1,6 +1,6 @@
 import type { AccountKind } from './accountKinds';
 import { supabase } from './supabase';
-import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type TableMapping } from './importer';
+import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type Sheet, type TableMapping } from './importer';
 import type { Advice, SpendingDigest } from './quickInsights';
 
 // Same origin on web (Vercel serves the app and /api). A native build sets EXPO_PUBLIC_API_URL.
@@ -41,6 +41,12 @@ export async function analyzeTable(fileName: string, rows: string[][]): Promise<
 /** The products in a PDF report. `expected` is the product heading it was uploaded from (a hint). */
 export async function analyzeDocument(fileName: string, pdfBase64: string, expected?: AccountKind | null): Promise<DocumentReport[]> {
   const res = await analyze<{ products: DocumentReport[] }>({ task: 'document', fileName, pdfBase64, expected: expected ?? undefined });
+  return res.products ?? [];
+}
+
+/** The same report analysis for an Excel export of a report (e.g. portfolio holdings), sent as tables. */
+export async function analyzeSheetReport(fileName: string, sheets: Sheet[], expected?: AccountKind | null): Promise<DocumentReport[]> {
+  const res = await analyze<{ products: DocumentReport[] }>({ task: 'document', fileName, sheets, expected: expected ?? undefined });
   return res.products ?? [];
 }
 

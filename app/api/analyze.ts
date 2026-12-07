@@ -62,7 +62,7 @@ Privacy: never repeat names of people, employers or agents, ID / account / polic
 
 type Body =
   | { task: 'table'; fileName: string; rows: string[][] }
-  | { task: 'document'; fileName: string; pdfBase64: string; expected?: string }
+  | { task: 'document'; fileName: string; pdfBase64?: string; sheets?: { name: string; rows: string[][] }[]; expected?: string }
   | { task: 'categorize'; merchants: { name: string; source: string }[] }
   | { task: 'advise'; fileName: string; pdfBase64?: string; digest?: unknown };
 
@@ -138,6 +138,18 @@ const EXPECTED_LABELS: Record<string, string> = {
   loan: 'loan (הלוואה)',
 };
 
+/** An Excel report as text for the model: up to 4 sheets, 400 rows each, cells cut to a sane length. */
+function sheetsText(sheets: { name: string; rows: string[][] }[] | undefined): string {
+  if (!Array.isArray(sheets) || sheets.length === 0) return '';
+  return sheets
+    .slice(0, 4)
+    .map((sh) => {
+      const rows = (sh.rows ?? []).slice(0, 400).map((r) => (r ?? []).slice(0, 40).map((c) => String(c ?? '').slice(0, 200)));
+      return `## Sheet: ${String(sh.name ?? '').slice(0, 60)}\n${rows.map((r) => r.join(' | ')).join('\n')}`;
+    })
+    .join('\n\n');
+}
+
 class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -171,12 +183,17 @@ export async function POST(request: Request): Promise<Response> {
         return json(200, result);
       }
       case 'document': {
-        if (!body.pdfBase64) return json(400, { error: 'Missing PDF.' });
+        // The report as a PDF, or as an Excel export (e.g. holdings from a bank's site) sent as tables.
+        const table = sheetsText(body.sheets);
+        if (!body.pdfBase64 && !table) return json(400, { error: 'Missing PDF.' });
+        const prompt = `${DOCUMENT_PROMPT}${expectedLine(body.expected)}\n\nFile name: ${body.fileName}`;
         const result = await ask(
-          [
-            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.pdfBase64 } },
-            { type: 'text', text: `${DOCUMENT_PROMPT}${expectedLine(body.expected)}\n\nFile name: ${body.fileName}` },
-          ],
+          body.pdfBase64
+            ? [
+                { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.pdfBase64 } },
+                { type: 'text', text: prompt },
+              ]
+            : [{ type: 'text', text: `${prompt}\n\nThe report is a spreadsheet export. Its sheets, one row per line:\n\n${table}` }],
           documentSchema,
           'high',
         );
