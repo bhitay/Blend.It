@@ -1,9 +1,10 @@
-// Settings: email reminders for new reports, and how often each kind of account reports.
+// Settings pages: email reminders for new reports (per member), and how often each kind of
+// account reports (per household).
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
-import { Button, Card, colors, ErrorText, SectionTitle, Text, styles } from './ui';
+import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 import { KINDS, type AccountKind } from '@/lib/accountKinds';
 import { fetchAccounts, setEmailReminders, setReportFrequencies } from '@/lib/api';
 import { useDueReports } from '@/lib/dueReports';
@@ -13,26 +14,16 @@ import { useHousehold, useSession } from '@/lib/session';
 
 const CHOICES: (Frequency | 'default')[] = ['default', 'monthly', 'quarterly', 'yearly', 'none'];
 
-export default function ReminderSettings() {
+export function EmailReminders() {
   const { household, members, userId, refreshHousehold } = useHousehold();
   const { session } = useSession();
-  const { refresh: refreshDue } = useDueReports();
   const me = members.find((m) => m.user_id === userId);
   const [emailOn, setEmailOn] = useState(Boolean(me?.email_reminders));
   const [busy, setBusy] = useState(false);
   const [sample, setSample] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [owned, setOwned] = useState<AccountKind[] | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [picking, setPicking] = useState<AccountKind | null>(null);
-  const freqs: KindFrequencies = household.report_frequencies ?? {};
 
   useEffect(() => setEmailOn(Boolean(me?.email_reminders)), [me?.email_reminders]);
-  useEffect(() => {
-    fetchAccounts(household.id)
-      .then((list) => setOwned([...new Set(list.filter((a) => !a.archived).map((a) => a.kind))]))
-      .catch(() => setOwned([]));
-  }, [household.id]);
 
   async function toggleEmail(on: boolean) {
     setEmailOn(on);
@@ -60,6 +51,40 @@ export default function ReminderSettings() {
     }
   }
 
+  return (
+    <Card style={{ gap: 10 }}>
+      <View style={[styles.row, { justifyContent: 'flex-start', gap: 10 }]}>
+        <Ionicons name={emailOn ? 'mail' : 'mail-outline'} size={22} color={colors.primary} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontWeight: '600' }}>מייל כשיש דוח חדש להעלאה</Text>
+          {session?.user.email ? <Text style={[styles.muted, { fontSize: 13 }]}>{session.user.email}</Text> : null}
+        </View>
+        <Toggle label="מייל כשיש דוח חדש להעלאה" value={emailOn} onChange={toggleEmail} />
+      </View>
+      <Text style={[styles.muted, { fontSize: 12 }]}>
+        מייל אחד ביום שהדוח זמין באתר של החברה, עם קישור להעלאה והוראות איך להוציא אותו, ותזכורת פעם בשבוע עד שמעלים. בלי סכומים במייל. ההגדרה אישית: כל אחד מבני הבית בוחר לעצמו.
+      </Text>
+      {emailOn ? <Button title={busy ? 'שולח…' : 'שליחת מייל לדוגמה'} variant="secondary" onPress={sendSample} disabled={busy} /> : null}
+      {sample ? <Text style={{ fontSize: 13, color: colors.positive }}>{sample}</Text> : null}
+      <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
+
+export function ReportFrequencies() {
+  const { household, refreshHousehold } = useHousehold();
+  const { refresh: refreshDue } = useDueReports();
+  const [error, setError] = useState<string | null>(null);
+  const [owned, setOwned] = useState<AccountKind[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [picking, setPicking] = useState<AccountKind | null>(null);
+  const freqs: KindFrequencies = household.report_frequencies ?? {};
+
+  useEffect(() => {
+    fetchAccounts(household.id)
+      .then((list) => setOwned([...new Set(list.filter((a) => !a.archived).map((a) => a.kind))]))
+      .catch(() => setOwned([]));
+  }, [household.id]);
   async function choose(kind: AccountKind, choice: Frequency | 'default') {
     setPicking(null);
     setError(null);
@@ -80,83 +105,63 @@ export default function ReminderSettings() {
 
   return (
     <>
-      <SectionTitle>התראות במייל</SectionTitle>
-      <Card style={{ gap: 10 }}>
-        <View style={[styles.row, { justifyContent: 'flex-start', gap: 10 }]}>
-          <Ionicons name={emailOn ? 'mail' : 'mail-outline'} size={22} color={colors.primary} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontWeight: '600' }}>מייל כשיש דוח חדש להעלאה</Text>
-            {session?.user.email ? <Text style={[styles.muted, { fontSize: 13 }]}>{session.user.email}</Text> : null}
-          </View>
-          <Toggle label="מייל כשיש דוח חדש להעלאה" value={emailOn} onChange={toggleEmail} />
-        </View>
-        <Text style={[styles.muted, { fontSize: 12 }]}>
-          מייל אחד ביום שהדוח זמין באתר של החברה, עם קישור להעלאה, ותזכורת פעם בשבוע עד שמעלים. בלי סכומים במייל. ההגדרה אישית: כל אחד מבני הבית בוחר לעצמו.
-        </Text>
-        {emailOn ? (
-          <Button title={busy ? 'שולח…' : 'שליחת מייל לדוגמה'} variant="secondary" onPress={sendSample} disabled={busy} />
-        ) : null}
-        {sample ? <Text style={{ fontSize: 13, color: colors.positive }}>{sample}</Text> : null}
-        <ErrorText>{error}</ErrorText>
-      </Card>
-
-      <SectionTitle>תדירות דוחות לפי סוג חשבון</SectionTitle>
-      <Card style={{ gap: 0, paddingVertical: 4 }}>
-        {owned === null ? <ActivityIndicator style={{ margin: 12 }} /> : null}
-        {kinds.map((k, i) => {
-          const set = freqs[k];
-          const value = set ? FREQUENCY_LABELS[set] : `${FREQUENCY_LABELS[builtInFrequency(k)]} (ברירת מחדל)`;
-          return (
-            <Pressable
-              key={k}
-              accessibilityRole="button"
-              accessibilityLabel={`${KINDS[k].label}: ${value}`}
-              onPress={() => setPicking(k)}
-              style={[styles.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}
-            >
-              <Text style={{ fontWeight: '600', flex: 1 }}>{KINDS[k].label}</Text>
-              <Text style={{ color: set ? colors.primary : colors.muted, fontWeight: set ? '700' : '400' }}>{value}</Text>
-              <Ionicons name="chevron-back" size={16} color={colors.muted} />
-            </Pressable>
-          );
-        })}
-        {hiddenCount > 0 ? (
-          <Pressable accessibilityRole="button" onPress={() => setShowAll(true)} style={{ paddingVertical: 10 }}>
-            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>{`הצגת כל הסוגים (עוד ${hiddenCount})`}</Text>
+    <Card style={{ gap: 0, paddingVertical: 4 }}>
+      {owned === null ? <ActivityIndicator style={{ margin: 12 }} /> : null}
+      {kinds.map((k, i) => {
+        const set = freqs[k];
+        const value = set ? FREQUENCY_LABELS[set] : `${FREQUENCY_LABELS[builtInFrequency(k)]} (ברירת מחדל)`;
+        return (
+          <Pressable
+            key={k}
+            accessibilityRole="button"
+            accessibilityLabel={`${KINDS[k].label}: ${value}`}
+            onPress={() => setPicking(k)}
+            style={[styles.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}
+          >
+            <Text style={{ fontWeight: '600', flex: 1 }}>{KINDS[k].label}</Text>
+            <Text style={{ color: set ? colors.primary : colors.muted, fontWeight: set ? '700' : '400' }}>{value}</Text>
+            <Ionicons name="chevron-back" size={16} color={colors.muted} />
           </Pressable>
-        ) : null}
-        <Text style={[styles.muted, { fontSize: 12, paddingBottom: 10, paddingTop: 4 }]}>
-          קובע מתי מופיעה התראה (ומייל) שיש דוח חדש. משותף לכל משק הבית. הגדרה בעריכת חשבון מסוים גוברת על זו.
-        </Text>
-      </Card>
-
-      <Modal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
-        <Pressable accessibilityLabel="סגירה" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}>
-          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 6, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
-            {picking ? (
-              <>
-                <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 6 }}>{`כל כמה זמן דוח ${KINDS[picking].label}?`}</Text>
-                {CHOICES.map((c) => {
-                  const selected = c === 'default' ? !freqs[picking] : freqs[picking] === c;
-                  const label = c === 'default' ? `ברירת מחדל (${FREQUENCY_LABELS[builtInFrequency(picking)]})` : FREQUENCY_LABELS[c];
-                  return (
-                    <Pressable
-                      key={c}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      onPress={() => choose(picking, c)}
-                      style={[styles.row, { paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selected ? colors.primarySoft : 'transparent' }]}
-                    >
-                      <Text style={{ flex: 1, fontWeight: selected ? '700' : '400', color: selected ? colors.primary : colors.text }}>{label}</Text>
-                      {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
-                    </Pressable>
-                  );
-                })}
-              </>
-            ) : null}
-          </Pressable>
+        );
+      })}
+      {hiddenCount > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => setShowAll(true)} style={{ paddingVertical: 10 }}>
+          <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>{`הצגת כל הסוגים (עוד ${hiddenCount})`}</Text>
         </Pressable>
-      </Modal>
+      ) : null}
+      <Text style={[styles.muted, { fontSize: 12, paddingBottom: 10, paddingTop: 4 }]}>
+        קובע מתי מופיעה התראה (ומייל) שיש דוח חדש. משותף לכל משק הבית. הגדרה בעריכת חשבון מסוים גוברת על זו.
+      </Text>
+    </Card>
+
+    <Modal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
+      <Pressable accessibilityLabel="סגירה" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 6, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+          {picking ? (
+            <>
+              <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 6 }}>{`כל כמה זמן דוח ${KINDS[picking].label}?`}</Text>
+              {CHOICES.map((c) => {
+                const selected = c === 'default' ? !freqs[picking] : freqs[picking] === c;
+                const label = c === 'default' ? `ברירת מחדל (${FREQUENCY_LABELS[builtInFrequency(picking)]})` : FREQUENCY_LABELS[c];
+                return (
+                  <Pressable
+                    key={c}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => choose(picking, c)}
+                    style={[styles.row, { paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selected ? colors.primarySoft : 'transparent' }]}
+                  >
+                    <Text style={{ flex: 1, fontWeight: selected ? '700' : '400', color: selected ? colors.primary : colors.text }}>{label}</Text>
+                    {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+                  </Pressable>
+                );
+              })}
+            </>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+      <ErrorText>{error}</ErrorText>
     </>
   );
 }
