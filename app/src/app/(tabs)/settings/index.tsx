@@ -54,6 +54,7 @@ export default function Settings() {
   return (
     <Screen>
       <JoinRequests />
+      <SectionTitle>כללי</SectionTitle>
       <Rows
         rows={[
           { icon: 'people-outline', title: 'משק הבית', subtitle: `${household.name} · ${members.length === 1 ? 'חבר אחד' : `${members.length} חברים`} · צבעים והוספת חבר`, href: '/settings/household' },
