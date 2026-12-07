@@ -11,6 +11,7 @@ import { colorOf, PALETTE, takenBy, tint } from '@/lib/memberColors';
 import { useHousehold, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useTheme, type ThemePref } from '@/lib/theme';
+import { versionLine } from '@/lib/version';
 
 export default function Settings() {
   const { household, members, userId, refreshHousehold } = useHousehold();
@@ -191,6 +192,11 @@ export default function Settings() {
       </Pressable>
 
       <Button title="התנתקות" variant="danger" onPress={() => supabase.auth.signOut()} />
+
+      <View style={{ alignItems: 'center', gap: 2, marginTop: 4 }}>
+        <Text style={[styles.muted, { fontSize: 12, fontWeight: '700' }]}>BlendIt</Text>
+        <Text style={[styles.muted, { fontSize: 12 }]}>{versionLine()}</Text>
+      </View>
     </Screen>
   );
 }
