@@ -124,6 +124,8 @@ const step = async (name, fn) => {
   }
   await page.screenshot({ path: join(SHOTS, `${name.replace(/[^a-z0-9]+/gi, '-')}.png`) }).catch(() => {});
 };
+/** An extra screenshot inside a step (for reviewing the design). */
+const shot = (name) => page.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => {});
 const tap = (text) => page.getByText(text, { exact: true }).locator('visible=true').last().click();
 const settle = (ms = 900) => page.waitForTimeout(ms);
 const dismissPrompts = async () => {
@@ -158,10 +160,12 @@ await step('account page + AI insights', async () => {
   if (!page.url().includes('/account/')) throw new Error(`the account page didn't open (${page.url()})`);
   await page.locator('[aria-label="אפשרויות"]:visible').last().click();
   await settle(400);
-  await tap('קבלת תובנות AI');
+  await tap('קבלת תובנות');
   await settle(400);
   await tap('הפקת תובנות');
   await page.getByText('תמונת מצב').last().waitFor({ timeout: 5000 });
+  await settle(600);
+  await shot('view-insights');
   await page.goBack();
   await settle();
 });
@@ -180,6 +184,17 @@ await step('dark mode', async () => {
   await settle(600);
   await tap('כהה');
   await settle(800);
+  await shot('view-dark-display');
+  for (const [tab, name] of [['דף הבית', 'home'], ['חשבונות', 'accounts']]) {
+    await tap(tab);
+    await settle(700);
+    await shot(`view-dark-${name}`);
+  }
+  await tap('הגדרות');
+  await settle(600);
+  await shot('view-dark-settings');
+  await tap('תצוגה');
+  await settle(600);
   await tap('בהיר');
   await settle(600);
 });

@@ -8,7 +8,7 @@ import { DueReportsCard } from '@/components/DueReports';
 import { PropertyEquityCards } from '@/components/HomeProperty';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
-import { Button, Card, colors, ErrorText, isDark, Loading, SectionTitle, Text, styles } from '@/components/ui';
+import { Button, Card, colors, display, isDark, Loading, ErrorText, SectionTitle, styles, Text } from '@/components/ui';
 import { fetchHouseholdSnapshots, fetchRecentTransactions, type HouseholdSnapshot, type RecentTransaction } from '@/lib/api';
 import { assetAllocation, assetsByOwner, changesBetween, netWorthByMonth, recentActivity } from '@/lib/dashboard';
 import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
@@ -61,7 +61,7 @@ export default function Home() {
           <View style={{ gap: 2 }}>
             <Text style={styles.muted}>שווי נקי משפחתי</Text>
             <PrivateText
-              style={{ fontSize: 48, lineHeight: 56, fontWeight: '800', color: netWorth < 0 ? colors.negative : colors.text }}
+              style={{ fontSize: 48, lineHeight: 58, ...display, color: netWorth < 0 ? colors.negative : colors.text }}
               accessibilityLabel={`שווי נקי ${formatMoney(netWorth)}`}
               numberOfLines={1}
               adjustsFontSizeToFit

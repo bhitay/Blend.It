@@ -10,34 +10,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
-import { colors, ErrorText, isDark, Loading, Text, styles } from '@/components/ui';
-import { institutionLabel, KINDS, type AccountGroup, type AccountKind } from '@/lib/accountKinds';
+import { colors, display, Loading, ErrorText, styles, Text } from '@/components/ui';
+import { institutionLabel, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { setHiddenKinds, type Account, type Member } from '@/lib/api';
 import { buildCatalog, type CatalogGroup, type CatalogKind } from '@/lib/catalog';
 import { useDueReports } from '@/lib/dueReports';
 import { formatMoney, formatShortDate } from '@/lib/format';
-import { colorOf, tint } from '@/lib/memberColors';
+import { colorOf } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
-
-type IconName = keyof typeof Ionicons.glyphMap;
-
-/** Icon tile per group: [icon, color & tile in light mode, color in dark mode (tile = a tint of it)]. */
-const GROUP_STYLE: Record<AccountGroup, { icon: IconName; light: [string, string]; dark: string }> = {
-  cash: { icon: 'wallet-outline', light: ['#2563EB', '#E0EAFF'], dark: '#7AA7FF' },
-  pension: { icon: 'leaf-outline', light: ['#15803D', '#DCFAE6'], dark: '#4ADE80' },
-  study: { icon: 'school-outline', light: ['#B45309', '#FEF0C7'], dark: '#FBBF24' },
-  provident: { icon: 'library-outline', light: ['#7C3AED', '#F4EBFF'], dark: '#B794F6' },
-  investments: { icon: 'trending-up-outline', light: ['#0E7490', '#CFF9FE'], dark: '#22D3EE' },
-  property: { icon: 'home-outline', light: ['#BE123C', '#FFE4E8'], dark: '#FB7185' },
-  debts: { icon: 'card-outline', light: ['#B42318', '#FEE4E2'], dark: '#F97066' },
-};
-
-function groupStyle(id: AccountGroup) {
-  const g = GROUP_STYLE[id];
-  return isDark() ? { icon: g.icon, color: g.dark, bg: tint(g.dark, 0.16) } : { icon: g.icon, color: g.light[0], bg: g.light[1] };
-}
 
 export default function Accounts() {
   const { household, members, refreshHousehold } = useHousehold();
@@ -149,7 +131,6 @@ function GroupCard({
   members: Member[];
   onAdd: (k: AccountKind) => void;
 }) {
-  const style = groupStyle(group.id);
   const inGroup = accounts.filter((a) => KINDS[a.kind].group === group.id);
   const total = inGroup.reduce((s, a) => s + a.signed_balance, 0);
   const filled = group.kinds.filter((k) => k.accounts.length > 0 || k.missing.length > 0);
@@ -162,22 +143,15 @@ function GroupCard({
     <View
       style={{
         backgroundColor: colors.card,
-        borderRadius: 18,
+        borderRadius: 12,
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: colors.border,
-        shadowColor: colors.shadow,
-        shadowOpacity: 0.05,
-        shadowRadius: 6,
-        shadowOffset: { width: 0, height: 2 },
       }}
     >
       <View style={[styles.row, { gap: 12, paddingHorizontal: 16, paddingVertical: 14 }]}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: style.bg, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={style.icon} size={21} color={style.color} />
-        </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={{ fontSize: 19, fontWeight: '800', color: isEmpty ? colors.muted : colors.text }}>
+          <Text accessibilityRole="header" style={{ fontSize: 21, ...display, color: isEmpty ? colors.muted : colors.text }}>
             {group.label}
           </Text>
           <Text style={[styles.muted, { fontSize: 13 }]}>
@@ -185,7 +159,7 @@ function GroupCard({
           </Text>
         </View>
         {!isEmpty ? (
-          <PrivateText style={{ fontSize: 17, fontWeight: '800', color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
+          <PrivateText style={{ fontSize: 19, ...display, color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
         ) : null}
         {single && !isEmpty ? (
           <Pressable
@@ -478,12 +452,10 @@ function SheetOption({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { gap: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.primarySoft : colors.card },
+        { gap: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.primarySoft : colors.card },
       ]}
     >
-      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={22} color={colors.primary} />
-      </View>
+      <Ionicons name={icon} size={22} color={colors.primary} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ fontWeight: '700' }}>{title}</Text>
         <Text style={[styles.muted, { fontSize: 13 }]}>{subtitle}</Text>

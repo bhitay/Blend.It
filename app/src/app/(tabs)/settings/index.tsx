@@ -28,9 +28,7 @@ function Rows({ rows }: { rows: Row[] }) {
             pressed ? { opacity: 0.6 } : null,
           ]}
         >
-          <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name={r.icon} size={19} color={r.tint ?? colors.primary} />
-          </View>
+          <Ionicons name={r.icon} size={19} color={r.tint ?? colors.primary} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={{ fontWeight: '600', fontSize: 16 }}>{r.title}</Text>
             <Text style={[styles.muted, { fontSize: 13 }]} numberOfLines={1}>

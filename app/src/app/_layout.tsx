@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from
 import { StatusBar } from 'expo-status-bar';
 import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, Card, colors, Loading, Screen, Text, styles } from '@/components/ui';
+import { Button, Card, colors, fonts, Loading, Screen, Text, styles } from '@/components/ui';
 import { PrivacyToggle } from '@/components/PrivateText';
 import LockScreen from '@/components/LockScreen';
 import { DueReportsProvider } from '@/lib/dueReports';
@@ -48,6 +48,7 @@ function RootNavigator() {
           screenOptions={{
             headerTitleAlign: 'center',
             headerStyle: { backgroundColor: colors.bg },
+            headerTitleStyle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, color: colors.text },
             headerShadowVisible: false,
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: colors.bg },

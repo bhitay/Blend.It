@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import GlassTabBar from '@/components/GlassTabBar';
 import { PrivacyToggle } from '@/components/PrivateText';
-import { colors } from '@/components/ui';
+import { colors, fonts } from '@/components/ui';
 import { useDueReports } from '@/lib/dueReports';
 
 // Tab bar: a floating glass capsule (components/GlassTabBar.tsx). Icons are set there by route name.
@@ -14,6 +14,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerTitleAlign: 'center',
         headerStyle: { backgroundColor: colors.bg },
+        headerTitleStyle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, color: colors.text },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.bg },
         headerRight: () => <PrivacyToggle />,

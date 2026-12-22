@@ -517,7 +517,7 @@ export default function ImportScreen() {
           <Text style={{ color: colors.positive, fontWeight: '600' }}>{step.message}</Text>
           {lastFile.current ? (
             <Button
-              title="תובנות AI על הקובץ"
+              title="תובנות על הקובץ"
               variant="secondary"
               onPress={async () => {
                 const f = lastFile.current;
@@ -566,7 +566,7 @@ export default function ImportScreen() {
           },
         ]}
       >
-        <Ionicons name={mode === 'analyze' ? 'sparkles-outline' : 'cloud-upload-outline'} size={36} color={colors.primary} />
+        <Ionicons name={mode === 'analyze' ? 'bulb-outline' : 'cloud-upload-outline'} size={36} color={colors.primary} />
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary, textAlign: 'center' }}>
           {expected ? `העלאת דוח ${KINDS[expected].label}` : mode === 'analyze' ? 'העלאת קובץ לתובנות' : 'העלאת קובץ'}
         </Text>
@@ -758,7 +758,7 @@ function Notice({ tone, children }: { tone: 'warning'; children: string }) {
 
 const MODES: { id: Mode; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'save', label: 'לשמור בחשבונות', hint: 'הנתונים נכנסים לחשבון ומתעדכנים באפליקציה', icon: 'cloud-upload-outline' },
-  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'sparkles-outline' },
+  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'bulb-outline' },
 ];
 
 /** What happens to the uploaded file: a dropdown, with an explanation of "insights only" behind the "!" icon. */
@@ -838,13 +838,13 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
           {/* Tapping inside the card doesn't close it. */}
           <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Ionicons name="bulb-outline" size={20} color={colors.primary} />
               <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>מה זה "רק לתובנות"?</Text>
             </View>
             {[
               ['eye-off-outline', 'הקובץ לא נשמר באפליקציה ולא משויך לאף אחד.'],
               ['wallet-outline', 'החשבונות, היתרות והשווי הנקי לא משתנים.'],
-              ['sparkles-outline', 'מקבלים תובנות והמלצות AI על הקובץ: מה טוב ומה כדאי לשפר.'],
+              ['bulb-outline', 'מקבלים תובנות והמלצות על הקובץ: מה טוב ומה כדאי לשפר.'],
               ['shield-checkmark-outline', 'ב-Excel התנועות נשארות בטלפון. ל-AI נשלח רק סיכום, ומספרים ארוכים מוסתרים.'],
               ['swap-horizontal-outline', 'אהבתם? אפשר לשמור את הקובץ בחשבונות מתוך מסך התובנות.'],
             ].map(([icon, text]) => (

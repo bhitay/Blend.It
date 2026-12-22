@@ -6,7 +6,7 @@ import { usePrivacy } from '@/lib/privacy';
 import { colors, Text } from './ui';
 
 /**
- * Text that may contain amounts. In privacy mode every amount in it becomes "*****"
+ * Text that may contain amounts. In privacy mode every amount in it becomes "••••"
  * (the real number is not in the page at all); the rest of the text stays readable.
  */
 export function PrivateText({ children, accessibilityLabel, ...rest }: TextProps & { children?: ReactNode }) {

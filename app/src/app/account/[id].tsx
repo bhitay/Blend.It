@@ -9,7 +9,7 @@ import { PropertyCard } from '@/components/PropertyCards';
 import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivacyToggle } from '@/components/PrivateText';
-import { Button, Card, colors, ErrorText, Field, Loading, Screen, SectionTitle, Text, styles } from '@/components/ui';
+import { Button, Card, colors, display, Field, Loading, ErrorText, Screen, SectionTitle, styles, Text } from '@/components/ui';
 import {
   deleteAccount,
   fetchAccount,
@@ -117,7 +117,7 @@ export default function AccountDetails() {
           <Text style={styles.muted}>{[KINDS[account.kind].label, institutionLabel(account.institution)].filter(Boolean).join(' · ')}</Text>
           <OwnerBadge ownerUserId={account.owner_user_id} />
         </View>
-        <PrivateText style={{ fontSize: 32, fontWeight: '800', color: account.signed_balance < 0 ? colors.negative : colors.text }}>
+        <PrivateText style={{ fontSize: 34, ...display, color: account.signed_balance < 0 ? colors.negative : colors.text }}>
           {account.balance == null ? '—' : formatMoney(account.signed_balance, account.currency)}
         </PrivateText>
         <Text style={styles.muted}>
@@ -210,7 +210,7 @@ export default function AccountDetails() {
           >
             {[
               ...(accountCanAdvise(account, history, txns.length)
-                ? [{ icon: 'sparkles-outline' as const, label: 'קבלת תובנות AI', onPress: () => setAdviceOpen(true) }]
+                ? [{ icon: 'bulb-outline' as const, label: 'קבלת תובנות', onPress: () => setAdviceOpen(true) }]
                 : []),
               { icon: 'create-outline' as const, label: 'עריכה', onPress: () => router.push({ pathname: '/account/edit', params: { id: account.id } }) },
             ].map((item, i) => (

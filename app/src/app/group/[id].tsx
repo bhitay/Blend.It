@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { figuresLine } from '@/components/ReportFigures';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PropertyGroupList } from '@/components/PropertyMortgage';
-import { Button, Card, colors, ErrorText, Loading, Text, styles } from '@/components/ui';
+import { Button, Card, colors, display, Loading, ErrorText, styles, Text } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { accountInsights } from '@/lib/insights';
@@ -31,7 +31,7 @@ export default function GroupScreen() {
       <ScrollView contentContainerStyle={styles.screenContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <Card>
           <Text style={styles.muted}>{id === 'property' ? 'הון עצמי (שווי פחות משכנתא)' : 'סה"כ'}</Text>
-          <PrivateText style={{ fontSize: 30, fontWeight: '800', color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
+          <PrivateText style={{ fontSize: 32, ...display, color: total < 0 ? colors.negative : colors.text }}>{formatMoney(total)}</PrivateText>
           <Text style={styles.muted}>
             {id === 'property'
               ? [

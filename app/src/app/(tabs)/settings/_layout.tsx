@@ -3,7 +3,7 @@
 
 import { Stack } from 'expo-router';
 import { PrivacyToggle } from '@/components/PrivateText';
-import { colors } from '@/components/ui';
+import { colors, fonts } from '@/components/ui';
 
 // Opening a section directly (e.g. after the app redraws in dark mode) still has the menu behind it.
 export const unstable_settings = { initialRouteName: 'index' };
@@ -14,6 +14,7 @@ export default function SettingsLayout() {
       screenOptions={{
         headerTitleAlign: 'center',
         headerStyle: { backgroundColor: colors.bg },
+        headerTitleStyle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, color: colors.text },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.bg },

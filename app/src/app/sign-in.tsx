@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
-import { Button, Card, colors, ErrorText, Field, Screen, Text, styles } from '@/components/ui';
+import { Button, Card, colors, display, Field, ErrorText, Screen, styles, Text } from '@/components/ui';
 import { isAvailable } from '@/lib/deviceAuth';
 import { offerPasskeyAutofill, signInWithPasskey } from '@/lib/passkeys';
 import { usePrivacy } from '@/lib/privacy';
@@ -68,7 +68,7 @@ export default function SignIn() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <Screen edges={['top', 'bottom']}>
         <View style={{ marginTop: 48, marginBottom: 8, gap: 6 }}>
-          <Text style={{ fontSize: 34, fontWeight: '800', color: colors.primary, alignSelf: 'flex-start' }}>BlendIt</Text>
+          <Text style={{ fontSize: 38, ...display, color: colors.primary, alignSelf: 'flex-start' }}>BlendIt</Text>
           <Text style={styles.muted}>כל הכסף של המשפחה, במקום אחד.</Text>
         </View>
         <Card>

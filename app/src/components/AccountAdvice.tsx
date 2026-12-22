@@ -104,7 +104,7 @@ export default function AccountAdvice({
             }
           }}
         >
-          <SectionTitle>תובנות AI</SectionTitle>
+          <SectionTitle>תובנות</SectionTitle>
           <AdviceView
             advice={saved.advice}
             digest={saved.digest}
@@ -131,7 +131,7 @@ export default function AccountAdvice({
         >
           <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
             <View style={[styles.row, { justifyContent: 'flex-start', gap: 8 }]}>
-              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Ionicons name="bulb-outline" size={20} color={colors.primary} />
               <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>המלצות מעודכנות בלי להעלות קובץ</Text>
             </View>
             <Text style={{ fontSize: 14, lineHeight: 21, color: colors.secondaryText }}>
