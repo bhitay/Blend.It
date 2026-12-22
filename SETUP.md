@@ -100,6 +100,7 @@ Vercel מפרסם את הענף `main` כאתר הקבוע. הקוד נמצא כ
    - [`supabase/migrations/0008_product_catalog.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0008_product_catalog.sql): כותרת לכל מוצר (ביטוח מנהלים, גמל להשקעה, חיסכון לכל ילד, RSU, קריפטו), והסתרת כותרות לא רלוונטיות.
    - [`supabase/migrations/0010_account_insights.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0010_account_insights.sql): שמירת "תובנות AI" בדף של כל חשבון.
    - [`supabase/migrations/0011_hardening.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0011_hardening.sql): תקרה יומית לכל האפליקציה על קריאות AI ומיילים לדוגמה, ובדיקה שרשומת העלאה מצביעה רק על חשבון של אותו משק בית.
+   - [`supabase/migrations/0012_insurance.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0012_insurance.sql): ביטוחים: טבלת הפוליסות של המשפחה (בלי מספרי זהות ופוליסה), ויומן תזכורות החידוש במייל.
 2. **סגירת הרשמה**, אחרי ששניכם רשומים: **Authentication ← Sign In / Providers**, מכבים את **Allow new users to sign up**, ולוחצים **Save**.
 3. **אימות דו-שלבי באפליקציה:** **הגדרות ← אבטחה ← אימות דו-שלבי ← הפעלה**. סורקים את הקוד באפליקציית אימות ומזינים את הקוד שמופיע. כל אחד מכם בנפרד.
 4. **אימות דו-שלבי בחשבונות:** GitHub, Supabase, Vercel, Anthropic והמייל.

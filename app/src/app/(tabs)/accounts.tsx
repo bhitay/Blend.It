@@ -20,10 +20,13 @@ import { colorOf } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
+import { usePolicies } from '@/lib/usePolicies';
+import { InsuranceCard } from '@/components/Insurance';
 
 export default function Accounts() {
   const { household, members, refreshHousehold } = useHousehold();
   const { accounts, error, refreshing, refresh } = useAccounts();
+  const { policies, missing: noInsurance } = usePolicies();
   const [hiddenKinds, setHidden] = useState<AccountKind[]>(household.hidden_kinds ?? []);
   const [adding, setAdding] = useState<AccountKind | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -61,6 +64,7 @@ export default function Accounts() {
         {groups.map((g) => (
           <GroupCard key={g.id} group={g} accounts={accounts} unlinked={unlinked} members={members} onAdd={setAdding} />
         ))}
+        {policies && !noInsurance ? <InsuranceCard policies={policies} /> : null}
 
         {hidden.length > 0 ? (
           <View style={{ gap: 8, marginTop: 8 }}>

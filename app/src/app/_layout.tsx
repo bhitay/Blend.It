@@ -74,6 +74,9 @@ function RootNavigator() {
             <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
             <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
             <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
+            <Stack.Screen name="insurance/index" options={{ title: 'ביטוחים' }} />
+            <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
+            <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
           </Stack.Protected>
         </Stack>
       </View>

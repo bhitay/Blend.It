@@ -20,6 +20,8 @@
 //   APP_URL (optional)        – the app's address for the links; default: the production URL
 //
 // What goes in an email: account names, which report is missing and links. Never amounts.
+// Insurance renewals (migration 0012) go in their own email: a month and a week before the
+// renewal date, with the type and company only.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -28,6 +30,7 @@ import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '.
 import type { AccountKind } from '../src/lib/accountKinds';
 import { reportGuide } from '../src/lib/reportGuide';
 import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
+import { buildRenewalEmail, planRenewals, type Policy, type RenewalLogRow } from '../src/lib/insurance';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -135,6 +138,42 @@ async function emailOf(db: SupabaseClient, userId: string): Promise<string | nul
   return data.user?.email ?? null;
 }
 
+/**
+ * Insurance renewals for one household: an email to each opted-in member a month and a week
+ * before a renewal. A household that hasn't run migration 0012 yet is skipped quietly.
+ */
+async function sendRenewals(db: SupabaseClient, householdId: string, list: Member[], today: string) {
+  let sent = 0;
+  let failed = 0;
+  const p = await db.from('insurance_policies').select('id, type, insurer, renewal_date').eq('household_id', householdId).not('renewal_date', 'is', null);
+  if (p.error) {
+    if (/insurance_policies|schema cache|does not exist/i.test(p.error.message)) return { sent, failed };
+    throw new Error(p.error.message);
+  }
+  const policies = (p.data ?? []) as Pick<Policy, 'id' | 'type' | 'insurer' | 'renewal_date'>[];
+  if (!policies.length) return { sent, failed };
+  for (const m of list) {
+    try {
+      const log = await db.from('renewal_log').select('policy_id, renewal_date, stage').eq('user_id', m.user_id);
+      if (log.error) throw new Error(log.error.message);
+      const plan = planRenewals(policies, (log.data ?? []) as RenewalLogRow[], today);
+      if (!plan.length) continue;
+      const to = await emailOf(db, m.user_id);
+      if (!to) continue;
+      await sendEmail(to, buildRenewalEmail(plan, `${appUrl()}/insurance`, `${appUrl()}/settings`));
+      // A week reminder also covers the month one (no late "a month before" after it).
+      const rows = plan.flatMap((r) => (r.stage === 'week' ? ['month', 'week'] : ['month']).map((stage) => ({ user_id: m.user_id, policy_id: r.policy.id, renewal_date: r.policy.renewal_date, stage })));
+      const up = await db.from('renewal_log').upsert(rows, { onConflict: 'user_id,policy_id,renewal_date,stage', ignoreDuplicates: true });
+      if (up.error) throw new Error(up.error.message);
+      sent++;
+    } catch (e) {
+      failed++;
+      console.error('renewal reminder failed for a member', (e as Error).message);
+    }
+  }
+  return { sent, failed };
+}
+
 // --- daily job -------------------------------------------------------------------
 
 export async function GET(request: Request): Promise<Response> {
@@ -154,6 +193,14 @@ export async function GET(request: Request): Promise<Response> {
   for (const m of (members ?? []) as Member[]) byHousehold.set(m.household_id, [...(byHousehold.get(m.household_id) ?? []), m]);
 
   for (const [householdId, list] of byHousehold) {
+    try {
+      const r = await sendRenewals(db, householdId, list, today);
+      sent += r.sent;
+      failed += r.failed;
+    } catch (e) {
+      failed += list.length;
+      console.error('renewal reminders failed for a household', (e as Error).message);
+    }
     try {
       const { items, byId } = await householdDue(db, householdId, today);
       if (!items.some((x) => x.status === 'due')) continue;

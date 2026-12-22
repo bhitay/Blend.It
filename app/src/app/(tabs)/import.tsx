@@ -41,6 +41,8 @@ import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
+import { isHarHabituach } from '@/lib/insurance';
+import { setPendingInsuranceFile } from '@/lib/pendingImport';
 
 const NEW = '__new__';
 const JOINT = '__joint__';
@@ -133,6 +135,11 @@ export default function ImportScreen() {
       else await handleSheet(fileName, data);
     } catch (e) {
       setStep({ kind: 'idle' });
+      if (e instanceof IsInsuranceFile) {
+        setPendingInsuranceFile(e.fileName, e.rows);
+        router.push('/insurance/import');
+        return;
+      }
       setError((e as Error).message);
     }
   }
@@ -239,6 +246,9 @@ export default function ImportScreen() {
   async function readTransactions(fileName: string, data: ArrayBuffer) {
     const sheets = await readSpreadsheet(data);
     if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
+    // A "הר הביטוח" export: recognized here, so it never goes to the AI. On to the insurance import.
+    const har = sheets.find((s) => isHarHabituach(s.rows));
+    if (har) throw new IsInsuranceFile(fileName, har.rows);
     setStep({ kind: 'working', message: 'מזהה את מבנה הקובץ…' });
 
     // Each sheet is mapped separately (e.g. Max: domestic and foreign transactions).
@@ -260,7 +270,7 @@ export default function ImportScreen() {
       if (err && 'error' in err) throw new Error(err.error);
       const type = analyzed[0]?.mapping?.source_type;
       if (type === 'investments') throw new SheetIsReport();
-      if (type === 'insurance_list') throw new Error('זה קובץ ביטוחים מהר הביטוח. ניתוח ביטוחים יגיע בשלב הבא.');
+      if (type === 'insurance_list') throw new Error('זה נראה כמו קובץ ביטוחים. ביטוחים מעלים במסך הביטוחים (חשבונות ← ביטוחים).');
       throw new Error('לא הצלחתי לזהות תנועות בקובץ. אם זה ייצוא מהבנק או מחברת האשראי, שלחו לי דוגמה ואוסיף תמיכה.');
     }
 
@@ -862,6 +872,16 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 }
 
 /** The spreadsheet holds a report (e.g. investment holdings), not bank / card transactions. */
+/** A "הר הביטוח" file: handled by the insurance import (app/insurance/import.tsx). */
+class IsInsuranceFile extends Error {
+  constructor(
+    readonly fileName: string,
+    readonly rows: string[][],
+  ) {
+    super('זה קובץ מהר הביטוח.');
+  }
+}
+
 class SheetIsReport extends Error {
   constructor() {
     super('זה דוח אחזקות ולא קובץ תנועות.');

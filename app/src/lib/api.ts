@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { KINDS, type AccountKind } from './accountKinds';
 import { todayISO } from './format';
 import type { Frequency, KindFrequencies } from './reportDue';
+import type { Policy, PolicyInput } from './insurance';
 
 export type Household = {
   id: string;
@@ -435,4 +436,38 @@ export async function fetchRecentTransactions(householdId: string, limit = 6): P
       .limit(limit),
   ) as unknown as { id: string; date: string; amount: number; description: string; accounts: { name: string } | null }[];
   return rows.map((r) => ({ id: r.id, date: r.date, amount: Number(r.amount), description: r.description, account_name: r.accounts?.name ?? null }));
+}
+
+// --- insurance (migration 0012) ----------------------------------------------------
+
+const POLICY_NUMBERS = ['premium', 'previous_premium', 'coverage'] as const;
+function normalizePolicy(p: Policy): Policy {
+  const out = { ...p };
+  for (const k of POLICY_NUMBERS) out[k] = out[k] == null ? null : Number(out[k]);
+  return out;
+}
+
+export async function fetchPolicies(householdId: string): Promise<Policy[]> {
+  const rows = check(
+    await supabase.from('insurance_policies').select('*').eq('household_id', householdId).order('type').order('created_at'),
+  ) as Policy[];
+  return rows.map(normalizePolicy);
+}
+
+export async function fetchPolicy(id: string): Promise<Policy | null> {
+  const row = check(await supabase.from('insurance_policies').select('*').eq('id', id).maybeSingle()) as Policy | null;
+  return row ? normalizePolicy(row) : null;
+}
+
+export async function createPolicies(householdId: string, list: PolicyInput[]): Promise<void> {
+  if (!list.length) return;
+  check(await supabase.from('insurance_policies').insert(list.map((p) => ({ ...p, household_id: householdId }))));
+}
+
+export async function updatePolicy(id: string, changes: Partial<PolicyInput>): Promise<void> {
+  check(await supabase.from('insurance_policies').update({ ...changes, updated_at: new Date().toISOString() }).eq('id', id));
+}
+
+export async function deletePolicy(id: string): Promise<void> {
+  check(await supabase.from('insurance_policies').delete().eq('id', id));
 }

@@ -61,6 +61,16 @@ const advice = {
   ],
 };
 
+const policies = [];
+let policyWrites = '';
+const HAR = [
+  ['פירוט הביטוחים שלך'],
+  ['תעודת זהות', 'ענף ראשי', 'ענף (משני)', 'סוג מוצר', 'חברה', 'תקופת ביטוח', 'פרטים נוספים', 'פרמיה בש"ח', 'סוג פרמיה', 'מספר פוליסה', 'סיווג תכנית'],
+  ['012345678', 'ביטוח בריאות', 'ניתוחים', 'פוליסת בריאות', 'הראל חברה לביטוח בע"מ', '01/03/2020 - 28/02/2080', '', '125.40', 'חודשית', '99887766', 'פרט'],
+  ['012345678', 'ביטוח בריאות', 'ניתוחים', 'פוליסת בריאות', 'מגדל חברה לביטוח בע"מ', '01/06/2022 - 31/05/2082', '', '98', 'חודשית', '55443322', 'פרט'],
+  ['087654321', 'ביטוח כללי', 'דירה', 'מבנה ותכולה', 'כלל חברה לביטוח בע"מ', '15/01/2027 - 14/01/2028', '', '1,320', 'שנתית', '77665544', 'פרט'],
+];
+
 // --- run ----------------------------------------------------------------------------
 const problems = [];
 const browser = await chromium.launch();
@@ -110,6 +120,20 @@ await page.route('https://mock.supabase.co/**', async (route) => {
   if (p === '/rest/v1/imports') return rows(req.method() === 'GET' ? imports : []);
   if (p === '/rest/v1/transactions') return rows(transactions.filter((t) => !eq('account_id') || t.account_id === eq('account_id')));
   if (p === '/rest/v1/account_insights') return rows([]);
+  if (p === '/rest/v1/insurance_policies') {
+    if (req.method() === 'POST') {
+      policyWrites += req.postData() ?? '';
+      for (const r of [req.postDataJSON()].flat()) policies.push({ previous_premium: null, premium_changed_at: null, coverage: null, notes: null, ...r, id: `pol${policies.length}` });
+      return json([], 201);
+    }
+    if (req.method() === 'PATCH') {
+      policyWrites += req.postData() ?? '';
+      const target = policies.find((x) => x.id === eq('id'));
+      if (target) Object.assign(target, req.postDataJSON());
+      return json([]);
+    }
+    return rows(eq('id') ? policies.filter((x) => x.id === eq('id')) : policies);
+  }
   if (p === '/rest/v1/rpc/list_join_requests') return json([]);
   return one ? json(null) : json([]);
 });
@@ -198,6 +222,52 @@ await step('dark mode', async () => {
   await tap('בהיר');
   await settle(600);
 });
+const harFile = () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(HAR), 'ביטוחים');
+  const file = join(SHOTS, 'har-habituach.xlsx');
+  writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  return file;
+};
+await step('insurance: import from הר הביטוח', async () => {
+  await tap('חשבונות');
+  await settle();
+  await page.locator('[aria-label="ביטוחים"]:visible').last().click();
+  await settle(900);
+  if (!page.url().includes('/insurance')) throw new Error(`the insurance screen didn't open (${page.url()})`);
+  await shot('view-insurance-empty');
+  await tap('ייבוא מהר הביטוח');
+  await settle(700);
+  const chooser = page.waitForEvent('filechooser');
+  await tap('בחירת קובץ');
+  await (await chooser).setFiles(harFile());
+  await page.getByText('שמירת הביטוחים').last().waitFor({ timeout: 5000 });
+  await page.getByText('מבוטח עם ת"ז …678').last().waitFor();
+  await shot('view-insurance-review');
+  await tap('שמירת הביטוחים');
+  await page.getByText('הביטוחים נשמרו').last().waitFor({ timeout: 5000 });
+  if (policies.length !== 3) throw new Error(`expected 3 saved policies, got ${policies.length}`);
+  if (/012345678|087654321|99887766|77665544/.test(policyWrites)) throw new Error('an ID or policy number was saved');
+  await tap('לביטוחים');
+  await settle(900);
+  await page.getByText('ייתכן כפל בביטוח בריאות').last().waitFor({ timeout: 5000 });
+  await page.getByText('לא נמצא ביטוח חיים למשכנתא').last().waitFor();
+  await shot('view-insurance');
+  // Amounts are hidden (privacy mode is on): no figure may show on the screen.
+  const shown = (await page.locator('body').innerText()).match(/\d{1,3}(,\d{3})+|\d+\.\d{2}/);
+  if (shown) throw new Error(`an amount is visible with amounts hidden: ${shown[0]}`);
+  // A policy opens for editing.
+  await tap('ביטוח דירה');
+  await settle(900);
+  await page.getByText('פרטי הביטוח').last().waitFor({ timeout: 5000 });
+  await shot('view-insurance-policy');
+  await page.goBack();
+  await settle(600);
+  await page.goBack();
+  await settle(600);
+  await page.getByText('דף הבית').last().waitFor({ timeout: 5000 }); // back at the tabs
+});
+
 await step('import an Excel file', async () => {
   await tap('ייבוא');
   await settle();
@@ -214,6 +284,16 @@ await step('import an Excel file', async () => {
   if (crashed) throw new Error('the Excel file crashed the reader');
   // An unknown layout goes to the AI to map the columns: the rows it got show the file was read.
   if (!JSON.stringify(tableRows ?? '').includes('שופרסל')) throw new Error('the file was not read');
+});
+await step('a הר הביטוח file in the Import tab goes to the insurance import, not to the AI', async () => {
+  await tap('ייבוא');
+  await settle();
+  tableRows = null;
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByText('העלאת קובץ', { exact: true }).last().click();
+  await (await chooser).setFiles(harFile());
+  await page.getByText('שמירת הביטוחים').last().waitFor({ timeout: 5000 });
+  if (tableRows) throw new Error('the insurance file was sent to the AI');
 });
 
 await browser.close();

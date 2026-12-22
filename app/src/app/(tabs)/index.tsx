@@ -15,11 +15,14 @@ import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
 import { colorOf } from '@/lib/memberColors';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
+import { usePolicies } from '@/lib/usePolicies';
+import { InsuranceCard } from '@/components/Insurance';
 
 /** Home: net worth and its trend, what happened lately, and how the money splits. */
 export default function Home() {
   const { household, members, userId } = useHousehold();
   const { accounts, error, refreshing, refresh } = useAccounts();
+  const { policies } = usePolicies();
   const [snapshots, setSnapshots] = useState<HouseholdSnapshot[]>([]);
   const [txns, setTxns] = useState<RecentTransaction[]>([]);
 
@@ -126,6 +129,8 @@ export default function Home() {
         ) : null}
 
         <PropertyEquityCards accounts={accounts} snapshots={snapshots} />
+
+        {policies?.length ? <InsuranceCard policies={policies} /> : null}
 
         {allocation.length > 0 ? (
           <Card>
