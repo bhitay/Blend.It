@@ -185,13 +185,16 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return json(400, { error: 'Invalid JSON body.' });
   }
+  if (!body || typeof body !== 'object') return json(400, { error: 'Invalid JSON body.' });
+
+  const fileName = 'fileName' in body ? String(body.fileName ?? '').slice(0, 120) : '';
 
   try {
     switch (body.task) {
       case 'table': {
         const rows = (body.rows ?? []).slice(0, 40).map((r) => r.slice(0, 30).map((c) => String(c ?? '').slice(0, 120)));
         const result = await ask(
-          [{ type: 'text', text: `${TABLE_PROMPT}\n\nFile name: ${body.fileName}\n\n${rows.map((r, i) => `${i}: ${JSON.stringify(r)}`).join('\n')}` }],
+          [{ type: 'text', text: `${TABLE_PROMPT}\n\nFile name: ${fileName}\n\n${rows.map((r, i) => `${i}: ${JSON.stringify(r)}`).join('\n')}` }],
           tableSchema,
           'medium',
         );
@@ -201,7 +204,7 @@ export async function POST(request: Request): Promise<Response> {
         // The report as a PDF, or as an Excel export (e.g. holdings from a bank's site) sent as tables.
         const table = sheetsText(body.sheets);
         if (!body.pdfBase64 && !table) return json(400, { error: 'Missing PDF.' });
-        const prompt = `${DOCUMENT_PROMPT}${expectedLine(body.expected)}\n\nFile name: ${body.fileName}`;
+        const prompt = `${DOCUMENT_PROMPT}${expectedLine(body.expected)}\n\nFile name: ${fileName}`;
         const result = await ask(
           body.pdfBase64
             ? [
@@ -218,7 +221,7 @@ export async function POST(request: Request): Promise<Response> {
       case 'categorize': {
         const merchants = (body.merchants ?? []).slice(0, 300);
         if (merchants.length === 0) return json(200, { items: [] });
-        const list = merchants.map((m) => `${m.source === 'bank' ? '[bank]' : '[card]'} ${m.name}`).join('\n');
+        const list = merchants.map((m) => `${m?.source === 'bank' ? '[bank]' : '[card]'} ${String(m?.name ?? '').slice(0, 120)}`).join('\n');
         const result = await ask(
           [{ type: 'text', text: `${CATEGORIZE_PROMPT}\n\nMerchants (prefix shows where the line came from; do not include the prefix in "merchant"):\n${list}` }],
           categorizeSchema,
@@ -227,7 +230,7 @@ export async function POST(request: Request): Promise<Response> {
         return json(200, result);
       }
       case 'advise': {
-        const fileLine = `File name: ${String(body.fileName ?? '').slice(0, 120)}`;
+        const fileLine = `File name: ${fileName}`;
         let content: Anthropic.Beta.Messages.BetaContentBlockParam[];
         if (body.pdfBase64) {
           content = [
@@ -270,7 +273,9 @@ export async function POST(request: Request): Promise<Response> {
     if (e instanceof HttpError) return json(e.status, { error: e.message });
     if (e instanceof Anthropic.RateLimitError) return json(429, { error: 'Too many requests to Claude, try again in a minute.' });
     if (e instanceof Anthropic.AuthenticationError) return json(500, { error: 'The ANTHROPIC_API_KEY on the server is invalid.' });
-    if (e instanceof Anthropic.APIError) return json(502, { error: `Claude API error ${e.status}: ${e.message}` });
-    return json(500, { error: String((e as Error)?.message ?? e) });
+    // Details stay in the server log; the browser gets a short message (no internals).
+    console.error('analyze failed', body.task, e instanceof Anthropic.APIError ? e.status : '', (e as Error)?.message);
+    if (e instanceof Anthropic.APIError) return json(502, { error: `שגיאה בשירות ה-AI (${e.status ?? '?'}). נסו שוב בעוד רגע.` });
+    return json(500, { error: 'משהו השתבש בניתוח. נסו שוב.' });
   }
 }

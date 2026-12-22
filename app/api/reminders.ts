@@ -22,6 +22,7 @@
 // What goes in an email: account names, which report is missing and links. Never amounts.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
 import type { AccountKind } from '../src/lib/accountKinds';
@@ -54,6 +55,12 @@ function admin(): SupabaseClient | null {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** Constant-time comparison (through hashes, so the lengths don't matter either). */
+function sameSecret(a: string, b: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(h(a), h(b));
 }
 
 const env = (k: string) => process.env[k]?.trim() ?? '';
@@ -132,7 +139,7 @@ async function emailOf(db: SupabaseClient, userId: string): Promise<string | nul
 
 export async function GET(request: Request): Promise<Response> {
   const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return json(401, { error: 'Unauthorized' });
+  if (!secret || !sameSecret(request.headers.get('authorization') ?? '', `Bearer ${secret}`)) return json(401, { error: 'Unauthorized' });
   const config = missingConfig();
   if (config) return json(500, { error: config });
   const db = admin()!;
@@ -184,11 +191,9 @@ export async function GET(request: Request): Promise<Response> {
 // --- sample email from Settings ------------------------------------------------------
 
 export async function POST(request: Request): Promise<Response> {
-  // Names only (never values), so it's clear what to add in Vercel.
-  const missing = missingNames();
-  if (missing.length) return json(500, { error: `חסר ב-Vercel (Environment Variables, ואז Redeploy): ${missing.join(', ')}` });
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return json(401, { error: 'Not signed in.' });
+  if (!supabaseUrl() || !env('EXPO_PUBLIC_SUPABASE_KEY')) return json(500, { error: 'Supabase is not configured on the server.' });
 
   // Who is asking: checked with their own token (also enforces two-step and the daily quota).
   const user = createClient(supabaseUrl()!, process.env.EXPO_PUBLIC_SUPABASE_KEY!.trim(), {
@@ -201,6 +206,9 @@ export async function POST(request: Request): Promise<Response> {
   if (quota.data === 'limit') return json(429, { error: 'הגעתם למכסה היומית. נסו שוב מחר.' });
   const me = await user.auth.getUser(token);
   if (me.error || !me.data.user?.email) return json(401, { error: 'Not signed in.' });
+  // Only for a signed-in member: names only (never values), so it's clear what to add in Vercel.
+  const missing = missingNames();
+  if (missing.length) return json(500, { error: `חסר ב-Vercel (Environment Variables, ואז Redeploy): ${missing.join(', ')}` });
 
   const db = admin()!;
   const membership = await db.from('household_members').select('household_id').eq('user_id', me.data.user.id).limit(1).maybeSingle();
@@ -212,6 +220,9 @@ export async function POST(request: Request): Promise<Response> {
     await sendEmail(me.data.user.email, buildReminderEmail(lines(planned, byId), `${appUrl()}/settings`, true));
     return json(200, { sentTo: me.data.user.email, items: planned.length });
   } catch (e) {
-    return json(502, { error: `שליחת המייל נכשלה: ${(e as Error).message}` });
+    console.error('sample reminder failed', (e as Error).message);
+    // A failed Gmail sign-in is the usual cause; other details stay in the server log.
+    const auth = /535|Invalid login|BadCredentials|Username and Password/i.test(String((e as Error).message));
+    return json(502, { error: auth ? 'שליחת המייל נכשלה: Gmail דחה את סיסמת האפליקציה (GMAIL_APP_PASSWORD). צריך ליצור חדשה ולעדכן ב-Vercel.' : 'שליחת המייל נכשלה. נסו שוב מאוחר יותר.' });
   }
 }
