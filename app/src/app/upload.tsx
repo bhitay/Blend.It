@@ -10,10 +10,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import AdviceView from '@/components/AdviceView';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
-import { createAccount, fetchAccounts, type Account } from '@/lib/api';
+import { createAccount, fetchAccounts, updateAccount, type Account } from '@/lib/api';
 import { institutionLabel, INSTITUTIONS, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
-import { unlinkedMortgages } from '@/lib/property';
+import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
+import { dismissPropertyPrompt } from '@/lib/propertyPrompt';
 import {
   applyMapping,
   readSpreadsheet,
@@ -93,7 +94,8 @@ export default function UploadScreen() {
   const { refresh: refreshDue } = useDueReports();
 
   // Opened from a product heading ("+" → upload a report) or from an account ("update from a new report").
-  const params = useLocalSearchParams<{ kind?: string; accountId?: string; owner?: string }>();
+  // propertyId: uploading a mortgage from a property's page; it's linked to that property.
+  const params = useLocalSearchParams<{ kind?: string; accountId?: string; owner?: string; propertyId?: string }>();
   /** Whose, as chosen in the "+" sheet (a member's id, or JOINT). */
   const chosenOwner = params.owner || null;
   const targetAccount = params.accountId ? accounts.find((a) => a.id === params.accountId) : undefined;
@@ -308,7 +310,14 @@ export default function UploadScreen() {
     // Chosen in the "+" sheet: that person's accounts (or joint ones), never the other person's.
     const ownerId = chosenOwner === JOINT ? null : chosenOwner;
     const candidates = kind
-      ? all.filter((a) => a.kind === kind && !taken.has(a.id) && (!chosenOwner || a.owner_user_id === ownerId || a.owner_user_id == null))
+      ? all.filter(
+          (a) =>
+            a.kind === kind &&
+            !taken.has(a.id) &&
+            (!chosenOwner || a.owner_user_id === ownerId || a.owner_user_id == null) &&
+            // From a property's page: never another property's mortgage.
+            !(params.propertyId && kind === 'mortgage' && (propertyOfMortgage(all, a.id)?.id ?? params.propertyId) !== params.propertyId),
+        )
       : [];
     const inst = normalizeInstitution(institution);
     const best =
@@ -409,6 +418,20 @@ export default function UploadScreen() {
       const message = saved + (skipped ? `, ${skipped === 1 ? 'מוצר אחד דולג' : `${skipped} דולגו`}.` : '.');
       clearTarget();
       refreshDue();
+      if (mortgageToLink && params.propertyId) {
+        const all = await fetchAccounts(household.id);
+        const property = all.find((a) => a.id === params.propertyId && a.kind === 'real_estate');
+        // One property per mortgage: link it only if no other property has it.
+        if (property && !propertyOfMortgage(all, mortgageToLink)) {
+          await updateAccount(property.id, {
+            details: { ...(property.details ?? {}), mortgage_account_ids: [mortgageToLink] },
+          });
+          dismissPropertyPrompt(mortgageToLink);
+          setStep({ kind: 'done', message });
+          router.replace({ pathname: '/account/[id]', params: { id: property.id } });
+          return;
+        }
+      }
       if (mortgageToLink && unlinkedMortgages(await fetchAccounts(household.id)).includes(mortgageToLink)) {
         await reload();
         setStep({ kind: 'done', message });
