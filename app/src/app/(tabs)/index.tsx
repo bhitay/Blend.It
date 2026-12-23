@@ -60,11 +60,12 @@ export default function Home() {
         <UnlinkedMortgageBanner accounts={accounts} onRenamed={refresh} />
         <DueReportsCard accounts={accounts} compact />
 
-        <Card style={{ gap: 14 }}>
-          <View style={{ gap: 2 }}>
-            <Text style={styles.muted}>שווי נקי משפחתי</Text>
+        {/* The one bold element: the family's net worth on a solid pine panel. */}
+        <View style={{ backgroundColor: colors.hero, borderRadius: 22, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20, gap: 16 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={{ color: colors.onHeroMuted, fontSize: 15 }}>השווי הנקי של המשפחה</Text>
             <PrivateText
-              style={{ fontSize: 48, lineHeight: 58, ...display, color: netWorth < 0 ? colors.negative : colors.text }}
+              style={{ fontSize: 46, lineHeight: 56, ...display, color: netWorth < 0 ? colors.onHeroNegative : colors.onHero }}
               accessibilityLabel={`שווי נקי ${formatMoney(netWorth)}`}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -72,20 +73,21 @@ export default function Home() {
               {formatMoney(netWorth)}
             </PrivateText>
           </View>
-          <View style={styles.row}>
+          <View style={[styles.row, { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)', paddingTop: 14 }]}>
             <Stat label="נכסים" value={assets} />
             <Stat label="התחייבויות" value={debts} />
           </View>
-          {accounts.length > 0 ? (
-            <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
-              {trend.length >= 2 ? (
-                <NetWorthTrend points={trend} changesFor={(from, to) => changesBetween(accounts, snapshots, from, to)} />
-              ) : (
-                <Text style={[styles.muted, { fontSize: 13 }]}>גרף השינוי לאורך החודשים יתמלא עם הזמן, ככל שתעדכנו יתרות ודוחות.</Text>
-              )}
-            </View>
-          ) : null}
-        </Card>
+        </View>
+
+        {accounts.length > 0 ? (
+          <Card>
+            {trend.length >= 2 ? (
+              <NetWorthTrend points={trend} changesFor={(from, to) => changesBetween(accounts, snapshots, from, to)} />
+            ) : (
+              <Text style={[styles.muted, { fontSize: 14 }]}>גרף השינוי לאורך החודשים יתמלא עם הזמן, ככל שתעדכנו יתרות ודוחות.</Text>
+            )}
+          </Card>
+        ) : null}
 
         {accounts.length === 0 ? (
           <Card>
@@ -98,9 +100,9 @@ export default function Home() {
         {activity.length > 0 ? (
           <View style={{ gap: 8 }}>
             <SectionTitle>פעולות אחרונות</SectionTitle>
-            <View style={{ backgroundColor: colors.subtleStrong, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4 }}>
+            <View style={{ backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 4 }}>
               {activity.map((a, k) => (
-                <View key={a.key} style={[styles.row, { paddingVertical: 10, gap: 10 }, k > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}>
+                <View key={a.key} style={[styles.row, { paddingVertical: 10, gap: 10 }, k > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
                   <Text style={{ fontSize: 12, color: colors.muted, minWidth: 40 }}>{formatShortDate(a.date, today)}</Text>
                   <View style={{ flex: 1, gap: 1 }}>
                     <Text numberOfLines={1} style={{ fontWeight: '600', fontSize: 14 }}>
@@ -134,14 +136,14 @@ export default function Home() {
 
         {allocation.length > 0 ? (
           <Card>
-            <Text style={{ fontWeight: '700', fontSize: 17 }}>איך מתחלקים הנכסים</Text>
+            <Text style={{ fontSize: 18, ...display }}>איך מתחלקים הנכסים</Text>
             <PartsChart parts={allocation} onPressPart={(id) => router.push({ pathname: '/group/[id]', params: { id } })} />
           </Card>
         ) : null}
 
         {owners.length > 1 ? (
           <Card>
-            <Text style={{ fontWeight: '700', fontSize: 17 }}>של מי הנכסים</Text>
+            <Text style={{ fontSize: 18, ...display }}>של מי הנכסים</Text>
             <PartsChart parts={owners} />
           </Card>
         ) : null}
@@ -152,9 +154,9 @@ export default function Home() {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <View style={{ flex: 1 }}>
-      <Text style={styles.muted}>{label}</Text>
-      <PrivateText style={{ fontWeight: '700', color: value < 0 ? colors.negative : colors.text }}>{formatMoney(value)}</PrivateText>
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={{ color: colors.onHeroMuted, fontSize: 14 }}>{label}</Text>
+      <PrivateText style={{ fontSize: 19, ...display, color: value < 0 ? colors.onHeroNegative : colors.onHero }}>{formatMoney(value)}</PrivateText>
     </View>
   );
 }

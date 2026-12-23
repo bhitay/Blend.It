@@ -26,8 +26,8 @@
       "name": "BlendIt",
       "shortName": "BlendIt",
       "lang": "he",
-      "themeColor": "#F5F2EC",
-      "backgroundColor": "#F5F2EC"
+      "themeColor": "#F2F4F3",
+      "backgroundColor": "#F2F4F3"
     },
     "plugins": [
       "expo-router",

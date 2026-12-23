@@ -141,7 +141,7 @@ export function MonthlyInsights() {
           <View style={styles.row}>
             <Text style={{ flex: 1 }}>
               {c.category}
-              {c.isFixed ? <Text style={[styles.muted, { fontSize: 12 }]}> · קבועה</Text> : null}
+              {c.isFixed ? <Text style={[styles.muted, { fontSize: 12 }]}>, קבועה</Text> : null}
             </Text>
             <PrivateText style={{ fontWeight: '600' }}>{formatMoney(c.amount)}</PrivateText>
           </View>

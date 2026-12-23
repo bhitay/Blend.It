@@ -139,7 +139,7 @@ export default function InsuranceImport() {
                 <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
                   {rows.map((r, i) => (
                     <View key={i} style={styles.row}>
-                      <Text style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{`${typeLabel(r.type)} · ${r.insurer}`}</Text>
+                      <Text style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{`${typeLabel(r.type)}, ${r.insurer}`}</Text>
                       {r.premium != null ? <PrivateText style={[styles.muted, { fontSize: 14 }]}>{`${formatMoney(monthlyPremium(r))} בחודש`}</PrivateText> : null}
                     </View>
                   ))}
@@ -160,7 +160,7 @@ export default function InsuranceImport() {
             <Text style={styles.muted}>
               {[step.added ? `${step.added} חדשים` : null, step.updated ? `${step.updated} עודכנו` : null, step.unchanged ? `${step.unchanged} בלי שינוי` : null]
                 .filter(Boolean)
-                .join(' · ')}
+                .join(', ')}
             </Text>
           </Card>
           <Button title="לביטוחים" onPress={() => router.dismissTo('/insurance')} />

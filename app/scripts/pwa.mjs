@@ -6,7 +6,7 @@ const file = new URL('../dist/index.html', import.meta.url);
 let html = readFileSync(file, 'utf8');
 
 // The app's typefaces, served from /fonts (public/fonts, SIL Open Font License): Assistant for
-// text, Frank Ruhl Libre for titles and large amounts (components/ui.tsx → fonts).
+// text, Rubik for titles and amounts (components/ui.tsx → fonts).
 const HEBREW = 'U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F';
 const LATIN =
   'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
@@ -15,8 +15,8 @@ const face = (family, file, weights, range) =>
 const fontFaces = [
   face('Assistant', 'assistant-hebrew-wght-normal.woff2', '200 800', HEBREW),
   face('Assistant', 'assistant-latin-wght-normal.woff2', '200 800', LATIN),
-  face('Frank Ruhl Libre', 'frank-ruhl-libre-hebrew-wght-normal.woff2', '300 900', HEBREW),
-  face('Frank Ruhl Libre', 'frank-ruhl-libre-latin-wght-normal.woff2', '300 900', LATIN),
+  face('Rubik', 'rubik-hebrew-wght-normal.woff2', '300 900', HEBREW),
+  face('Rubik', 'rubik-latin-wght-normal.woff2', '300 900', LATIN),
 ].join('');
 
 const head = `
@@ -26,9 +26,9 @@ const head = `
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BlendIt" />
-    <meta name="theme-color" content="#F5F2EC" />
+    <meta name="theme-color" content="#F2F4F3" />
     <link rel="preload" href="/fonts/assistant-hebrew-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/frank-ruhl-libre-hebrew-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/rubik-hebrew-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style id="blendit-fonts">${fontFaces}</style>`;
 
 html = html

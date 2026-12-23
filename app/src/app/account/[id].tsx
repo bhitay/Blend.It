@@ -114,7 +114,7 @@ export default function AccountDetails() {
       <Card style={{ overflow: 'hidden', paddingStart: 22 }}>
         <OwnerStripe ownerUserId={account.owner_user_id} width={7} />
         <View style={[styles.row, { justifyContent: 'flex-start', flexWrap: 'wrap' }]}>
-          <Text style={styles.muted}>{[KINDS[account.kind].label, institutionLabel(account.institution)].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.muted}>{[KINDS[account.kind].label, institutionLabel(account.institution)].filter(Boolean).join(', ')}</Text>
           <OwnerBadge ownerUserId={account.owner_user_id} />
         </View>
         <PrivateText style={{ fontSize: 34, ...display, color: account.signed_balance < 0 ? colors.negative : colors.text }}>
@@ -122,7 +122,7 @@ export default function AccountDetails() {
         </PrivateText>
         <Text style={styles.muted}>
           {account.balance_as_of ? `עודכן ${formatDate(account.balance_as_of)}` : 'עוד לא הוזנה יתרה'}
-          {imported ? ' · מתעדכן מקבצים' : ' · הזנה ידנית'}
+          {imported ? ', מתעדכן מקבצים' : ', הזנה ידנית'}
         </Text>
         {imported && account.kind === 'credit_card' ? (
           <Text style={styles.muted}>הסכום הוא החיובים שעוד לא ירדו מהבנק.</Text>
@@ -300,7 +300,7 @@ export default function AccountDetails() {
                         : null,
                     ]
                       .filter(Boolean)
-                      .join(' · ')}
+                      .join(', ')}
                   </PrivateText>
                 </View>
                 <PrivateText style={{ fontWeight: '600', color: t.amount > 0 ? colors.positive : colors.text }}>

@@ -59,7 +59,7 @@ export default function InsuranceScreen() {
           <Text style={styles.muted}>עלות הביטוחים בחודש</Text>
           <PrivateText style={{ fontSize: 40, lineHeight: 48, ...display }}>{formatMoney(monthlyTotal(policies))}</PrivateText>
           <PrivateText style={[styles.muted, { fontSize: 13 }]}>
-            {[`${policies.length} פוליסות`, `בשנה ${formatMoney(monthlyTotal(policies) * 12)}`].join(' · ')}
+            {[`${policies.length} פוליסות`, `בשנה ${formatMoney(monthlyTotal(policies) * 12)}`].join(', ')}
           </PrivateText>
           {next?.renewal_date ? (
             <Text style={{ fontSize: 13, color: colors.secondaryText }}>{`הבא בתור: ${typeLabel(next.type)}, ${renewalText(next.renewal_date, today)}`}</Text>

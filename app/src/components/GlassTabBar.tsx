@@ -57,9 +57,9 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
           paddingVertical: PAD,
           marginHorizontal: 14,
           borderRadius: 32,
-          backgroundColor: dark ? 'rgba(40,38,34,0.82)' : 'rgba(255,253,249,0.86)',
+          backgroundColor: dark ? 'rgba(30,37,35,0.84)' : 'rgba(255,255,255,0.88)',
           borderWidth: 0.5,
-          borderColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(60,45,25,0.10)',
+          borderColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(11,31,26,0.08)',
           shadowColor: '#000',
           shadowOpacity: dark ? 0.5 : 0.10,
           shadowRadius: 16,
@@ -77,7 +77,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
               width: tabW,
               ...(rtl ? { right: PAD } : { left: PAD }),
               borderRadius: 26,
-              backgroundColor: dark ? 'rgba(143,193,160,0.14)' : 'rgba(31,77,58,0.09)',
+              backgroundColor: dark ? 'rgba(95,196,172,0.16)' : 'rgba(18,86,74,0.10)',
               transform: [{ translateX: x }],
             }}
           />

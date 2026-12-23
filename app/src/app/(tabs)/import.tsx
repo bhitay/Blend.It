@@ -607,7 +607,7 @@ export default function ImportScreen() {
                   <Text numberOfLines={1}>{accounts.find((a) => a.id === i.account_id)?.name ?? i.file_name}</Text>
                   <Text style={[styles.muted, { fontSize: 12 }]}>
                     {i.kind === 'transactions'
-                      ? `${i.new_rows} תנועות חדשות · ${formatDate(i.period_start)}–${formatDate(i.period_end)}`
+                      ? `${i.new_rows} תנועות חדשות, ${formatDate(i.period_start)}–${formatDate(i.period_end)}`
                       : (REPORT_LABELS[i.report_type as DocumentReport['report_type']] ?? 'דוח')}
                   </Text>
                 </View>
@@ -642,7 +642,7 @@ function TableSummary({ step }: { step: Extract<Step, { kind: 'table' }> }) {
           {[institutionLabel(mapping.institution), mapping.account_hint].filter(Boolean).join(' ') || step.fileName}
         </Text>
         <Text>
-          {transactions.length} תנועות · {formatDate(dates[0])}–{formatDate(dates[dates.length - 1])}
+          {transactions.length} תנועות, {formatDate(dates[0])}–{formatDate(dates[dates.length - 1])}
         </Text>
         <View style={styles.row}>
           <Text style={styles.muted}>{card ? 'זיכויים' : 'נכנס'}</Text>
@@ -693,7 +693,7 @@ function ReportSummary({ report }: { report: DocumentReport }) {
     <Card>
       <Text style={styles.muted}>{REPORT_LABELS[report.report_type]}</Text>
       <Text style={{ fontSize: 22, fontWeight: '800' }}>
-        {[report.institution, report.product_name].filter(Boolean).join(' · ') || 'דוח'}
+        {[report.institution, report.product_name].filter(Boolean).join(', ') || 'דוח'}
       </Text>
       {line('נכון ל', report.as_of ? formatDate(report.as_of) : null)}
       {line(report.report_type === 'mortgage' || report.report_type === 'loan' ? 'יתרה לסילוק' : 'צבירה', money(report.balance))}
@@ -705,7 +705,7 @@ function ReportSummary({ report }: { report: DocumentReport }) {
       {line('מועד נזילות', report.liquidity_date ? formatDate(report.liquidity_date) : null)}
       {line('החזר חודשי', money(report.monthly_payment))}
       {report.tracks.map((t) =>
-        line(t.name, [money(t.balance), t.interest_rate_pct != null ? `${t.interest_rate_pct}%` : null, t.indexation].filter(Boolean).join(' · ')),
+        line(t.name, [money(t.balance), t.interest_rate_pct != null ? `${t.interest_rate_pct}%` : null, t.indexation].filter(Boolean).join(', ')),
       )}
       {report.highlights.map((h) => (
         <Text key={h} style={[styles.muted, { fontSize: 13 }]}>

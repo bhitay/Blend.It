@@ -7,7 +7,7 @@ import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { daysUntil, monthlyPremium, monthlyTotal, nextRenewal, shortInsurer, typeLabel, type Policy } from '@/lib/insurance';
 import { useHousehold } from '@/lib/session';
 import { PrivateText } from './PrivateText';
-import { colors, display, styles, Text } from './ui';
+import { colors, display, isDark, styles, Text } from './ui';
 
 /** Whose policy it is: "שלי", the member's name, or the name typed for someone else. */
 export function useInsuredName() {
@@ -46,7 +46,7 @@ export function PolicyRow({ policy, first }: { policy: Policy; first?: boolean }
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ fontWeight: '700' }}>{typeLabel(policy.type)}</Text>
         <Text style={[styles.muted, { fontSize: 13 }]} numberOfLines={1}>
-          {[shortInsurer(policy.insurer), policy.product].filter(Boolean).join(' · ')}
+          {[shortInsurer(policy.insurer), policy.product].filter(Boolean).join(', ')}
         </Text>
         {policy.renewal_date && soon != null && soon >= 0 ? (
           <Text style={{ fontSize: 12, color: soon <= 30 ? colors.warning : colors.muted }}>{renewalText(policy.renewal_date)}</Text>
@@ -78,8 +78,8 @@ export function InsuranceCard({ policies }: { policies: Policy[] }) {
       onPress={() => router.push('/insurance')}
       style={({ pressed }) => ({
         backgroundColor: pressed ? colors.subtle : colors.card,
-        borderRadius: 12,
-        borderWidth: 1,
+        borderRadius: 16,
+        borderWidth: isDark() ? 1 : 0,
         borderColor: colors.border,
         paddingHorizontal: 16,
         paddingVertical: 14,

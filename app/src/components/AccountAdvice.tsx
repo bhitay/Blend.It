@@ -110,7 +110,7 @@ export default function AccountAdvice({
             digest={saved.digest}
             note={{
               icon: 'time-outline',
-              text: `נוצרו ב-${formatDate(saved.created_at.slice(0, 10))}${saved.data_as_of ? ` · לפי נתונים מ-${formatDate(saved.data_as_of)}` : ''}`,
+              text: `נוצרו ב-${formatDate(saved.created_at.slice(0, 10))}${saved.data_as_of ? `, לפי נתונים מ-${formatDate(saved.data_as_of)}` : ''}`,
             }}
           />
           {stale ? (

@@ -67,7 +67,7 @@ export function PropertyCard({ property, accounts }: { property: Account; accoun
   const rows: [string, string | null][] = [
     ['שימוש', investment ? 'השקעה' : 'מגורים'],
     ['כתובת', [d.street, d.city].filter(Boolean).join(', ') || null],
-    ['קומה · חדרים · מ"ר', [d.floor != null ? `קומה ${d.floor}` : null, d.rooms != null ? `${d.rooms} חד׳` : null, d.size_sqm != null ? `${d.size_sqm} מ"ר` : null].filter(Boolean).join(' · ') || null],
+    ['קומה · חדרים · מ"ר', [d.floor != null ? `קומה ${d.floor}` : null, d.rooms != null ? `${d.rooms} חד׳` : null, d.size_sqm != null ? `${d.size_sqm} מ"ר` : null].filter(Boolean).join(', ') || null],
     ['הון עצמי', m.equity != null ? formatMoney(m.equity) : null],
     ['אחוז מימון (LTV)', pct(m.ltvPct)],
     ['רכישה', d.purchase_price ? `${formatMoney(d.purchase_price)}${d.purchase_year ? ` (${d.purchase_year})` : ''}` : null],

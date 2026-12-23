@@ -1,4 +1,4 @@
-Assistant and Frank Ruhl Libre, from Fontsource (@fontsource-variable/assistant 5.3.1, @fontsource-variable/frank-ruhl-libre 5.3.1).
+Assistant and Rubik, from Fontsource (@fontsource-variable/assistant 5.3.1, @fontsource-variable/rubik 5.3.1).
 Both under the SIL Open Font License 1.1:
 
 Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. Source is a trademark of Adobe Systems Incorporated in the United States and/or other countries.
@@ -97,7 +97,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 -----
 
-Copyright 2015 The Frank Ruhl Libre Project Authors (https://github.com/fontef/frankruhllibre)
+Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik) Rubik-Italic[wght].ttf: Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
