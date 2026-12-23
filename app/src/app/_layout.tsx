@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -44,41 +44,45 @@ function RootNavigator() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }} aria-hidden={covered} pointerEvents={covered ? 'none' : 'auto'}>
-        <Stack
-          screenOptions={{
-            headerTitleAlign: 'center',
-            headerStyle: { backgroundColor: colors.bg },
-            headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
-            headerShadowVisible: false,
-            headerBackButtonDisplayMode: 'minimal',
-            contentStyle: { backgroundColor: colors.bg },
-            headerRight: () => <PrivacyToggle />,
-          }}
-        >
-          <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-          </Stack.Protected>
-          <Stack.Protected guard={signedIn && mfaRequired}>
-            <Stack.Screen name="mfa-verify" options={{ headerShown: false }} />
-          </Stack.Protected>
-          <Stack.Protected guard={verified && !household}>
-            <Stack.Screen name="onboarding" options={{ title: 'משק הבית שלכם', headerRight: () => null }} />
-          </Stack.Protected>
-          <Stack.Protected guard={ready}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="account/new" options={{ title: 'חשבון חדש', presentation: 'modal' }} />
-            <Stack.Screen name="account/[id]" options={{ title: '' }} />
-            <Stack.Screen name="account/edit" options={{ title: 'עריכת חשבון', presentation: 'modal' }} />
-            <Stack.Screen name="group/[id]" options={{ title: '' }} />
-            <Stack.Screen name="mfa-setup" options={{ title: 'אימות דו-שלבי', presentation: 'modal' }} />
-            <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
-            <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
-            <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
-            <Stack.Screen name="insurance/index" options={{ title: 'ביטוחים' }} />
-            <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
-            <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
-          </Stack.Protected>
-        </Stack>
+        {/* Navigation's own text direction (back arrow, slide direction): right to left. The
+            container above reads it from I18nManager before the web patch here takes effect. */}
+        <LocaleProvider direction="rtl">
+          <Stack
+            screenOptions={{
+              headerTitleAlign: 'center',
+              headerStyle: { backgroundColor: colors.bg },
+              headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
+              headerShadowVisible: false,
+              headerBackButtonDisplayMode: 'minimal',
+              contentStyle: { backgroundColor: colors.bg },
+              headerRight: () => <PrivacyToggle />,
+            }}
+          >
+            <Stack.Protected guard={!signedIn}>
+              <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && mfaRequired}>
+              <Stack.Screen name="mfa-verify" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={verified && !household}>
+              <Stack.Screen name="onboarding" options={{ title: 'משק הבית שלכם', headerRight: () => null }} />
+            </Stack.Protected>
+            <Stack.Protected guard={ready}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="account/new" options={{ title: 'חשבון חדש', presentation: 'modal' }} />
+              <Stack.Screen name="account/[id]" options={{ title: '' }} />
+              <Stack.Screen name="account/edit" options={{ title: 'עריכת חשבון', presentation: 'modal' }} />
+              <Stack.Screen name="group/[id]" options={{ title: '' }} />
+              <Stack.Screen name="mfa-setup" options={{ title: 'אימות דו-שלבי', presentation: 'modal' }} />
+              <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
+              <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
+              <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
+              <Stack.Screen name="insurance/index" options={{ title: 'ביטוחים' }} />
+              <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
+              <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
+            </Stack.Protected>
+          </Stack>
+        </LocaleProvider>
       </View>
       {covered ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>

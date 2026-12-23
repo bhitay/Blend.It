@@ -261,6 +261,15 @@ await step('insurance: import from הר הביטוח', async () => {
   await settle(900);
   await page.getByText('פרטי הביטוח').last().waitFor({ timeout: 5000 });
   await shot('view-insurance-policy');
+  // Hebrew: the back arrow points right (the icon is mirrored), not left.
+  // The header's back icon is mirrored and sits at the top right.
+  const backPointsRight = await page.evaluate(() =>
+    [...document.querySelectorAll('*')].some((n) => {
+      const r = n.getBoundingClientRect();
+      return getComputedStyle(n).transform.startsWith('matrix(-1') && r.top < 60 && r.left > innerWidth / 2;
+    }),
+  );
+  if (!backPointsRight) throw new Error('the back arrow points left (should point right in Hebrew)');
   await page.goBack();
   await settle(600);
   await page.goBack();
