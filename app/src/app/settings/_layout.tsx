@@ -1,5 +1,5 @@
-// Settings: a menu of sections (index), each on its own page with a back arrow.
-// It's a stack inside the settings tab, so the tab bar stays and "back" returns to the menu.
+// Settings: a menu of sections (index), each on its own page with a back arrow. Opened from the
+// three-line menu; its own stack, so "back" from a section returns to the menu.
 
 import { Stack } from 'expo-router';
 import { PrivacyToggle } from '@/components/PrivateText';

@@ -1,10 +1,12 @@
 import { Tabs } from 'expo-router';
 import GlassTabBar from '@/components/GlassTabBar';
+import HeaderMenu from '@/components/HeaderMenu';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { colors, fonts } from '@/components/ui';
 import { useDueReports } from '@/lib/dueReports';
 
-// Tab bar: a floating glass capsule (components/GlassTabBar.tsx). Icons are set there by route name.
+// Bottom bar: בית, הון, [+], תזרים, ביטוחים (components/GlassTabBar.tsx draws it and the "+" in
+// the middle). Settings and the rest live in the three-line menu at the top (components/HeaderMenu.tsx).
 
 export default function TabsLayout() {
   const { dueCount } = useDueReports();
@@ -17,21 +19,22 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.bg },
+        // Right to left: "left" is drawn on the right (the menu), "right" on the left (hide amounts).
+        headerLeft: () => <HeaderMenu />,
         headerRight: () => <PrivacyToggle />,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'דף הבית' }} />
-      <Tabs.Screen name="import" options={{ title: 'ייבוא ותובנות', tabBarLabel: 'ייבוא' }} />
+      <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarLabel: 'בית' }} />
       <Tabs.Screen
         name="accounts"
         options={{
-          title: 'חשבונות',
+          title: 'הון',
           tabBarBadge: dueCount > 0 ? dueCount : undefined,
-          tabBarAccessibilityLabel: dueCount === 0 ? 'חשבונות' : dueCount === 1 ? 'חשבונות, דוח אחד לעדכון' : `חשבונות, ${dueCount} דוחות לעדכון`,
+          tabBarAccessibilityLabel: dueCount === 0 ? 'הון' : dueCount === 1 ? 'הון, דוח אחד לעדכון' : `הון, ${dueCount} דוחות לעדכון`,
         }}
       />
-      {/* Settings has its own stack (menu → section pages) with its own header. */}
-      <Tabs.Screen name="settings" options={{ title: 'הגדרות', headerShown: false }} />
+      <Tabs.Screen name="cashflow" options={{ title: 'תזרים' }} />
+      <Tabs.Screen name="insurance" options={{ title: 'ביטוחים' }} />
     </Tabs>
   );
 }

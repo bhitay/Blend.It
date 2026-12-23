@@ -62,6 +62,9 @@ const advice = {
 };
 
 const policies = [];
+const incomes = [];
+const plans = [];
+let saves = []; // writes that save an upload (account, transactions)
 let policyWrites = '';
 const HAR = [
   ['פירוט הביטוחים שלך'],
@@ -82,10 +85,12 @@ page.on('console', (m) => {
 });
 
 let tableRows = null;
+/** When set, the AI "maps" the card file (to test the confirm card); otherwise mapping fails. */
+let cardMapping = null;
 await page.route('**/api/analyze', (route) => {
   const body = route.request().postDataJSON();
   if (body.task === 'table') tableRows = body.rows;
-  const out = body.task === 'categorize' ? { items: [] } : body.task === 'advise' ? advice : body.task === 'table' ? null : { products: [] };
+  const out = body.task === 'categorize' ? { items: [] } : body.task === 'advise' ? advice : body.task === 'table' ? cardMapping : { products: [] };
   if (!out) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'not mocked' }) });
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
 });
@@ -134,6 +139,30 @@ await page.route('https://mock.supabase.co/**', async (route) => {
     }
     return rows(eq('id') ? policies.filter((x) => x.id === eq('id')) : policies);
   }
+  if (p === '/rest/v1/recurring_incomes') {
+    if (req.method() === 'POST') {
+      const r = req.postDataJSON();
+      incomes.push({ id: `inc${incomes.length}`, owner_user_id: null, end_month: null, start_month: '2026-12-01', ...r });
+      return one ? json({ id: incomes.at(-1).id }, 201) : json([{ id: incomes.at(-1).id }], 201);
+    }
+    return rows(eq('id') ? incomes.filter((x) => x.id === eq('id')) : incomes);
+  }
+  if (p === '/rest/v1/income_months') return json([]);
+  if (p === '/rest/v1/future_plans') {
+    if (req.method() === 'POST') {
+      plans.push({ id: `plan${plans.length}`, account_id: null, notes: null, ...req.postDataJSON() });
+      return json([], 201);
+    }
+    return rows(eq('id') ? plans.filter((x) => x.id === eq('id')) : plans);
+  }
+  if (p === '/rest/v1/rpc/import_transactions') {
+    saves.push('transactions');
+    return json({ import_id: 'imp', rows: 2, new_rows: 2 });
+  }
+  if (p === '/rest/v1/accounts' && req.method() === 'POST') {
+    saves.push('account');
+    return one ? json({ id: 'a-new' }, 201) : json([{ id: 'a-new' }], 201);
+  }
   if (p === '/rest/v1/rpc/list_join_requests') return json([]);
   return one ? json(null) : json([]);
 });
@@ -170,11 +199,21 @@ await step('sign in', async () => {
   await settle();
 });
 await step('home', async () => {
-  await tap('דף הבית');
+  await tap('בית');
   await settle();
+  // Five places in the bar: בית, הון, +, תזרים, ביטוחים (settings moved to the menu).
+  for (const t of ['בית', 'הון', 'תזרים', 'ביטוחים']) await page.getByText(t, { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+  await page.locator('[aria-label="הוספה"]:visible').last().waitFor();
+  await shot('view-home');
 });
+const openMenu = async (item) => {
+  await page.locator('[aria-label="תפריט"]:visible').last().click();
+  await settle(400);
+  await tap(item);
+  await settle(800);
+};
 await step('accounts', async () => {
-  await tap('חשבונות');
+  await tap('הון');
   await settle();
   await page.getByText('פנסיה הראל').locator('visible=true').last().waitFor();
 });
@@ -194,6 +233,9 @@ await step('account page + AI insights', async () => {
   await settle();
 });
 await step('settings pages', async () => {
+  await page.locator('[aria-label="תפריט"]:visible').last().click();
+  await settle(400);
+  await shot('view-menu');
   await tap('הגדרות');
   await settle();
   for (const section of ['משק הבית', 'התראות במייל', 'תדירות דוחות', 'תצוגה']) {
@@ -209,14 +251,17 @@ await step('dark mode', async () => {
   await tap('כהה');
   await settle(800);
   await shot('view-dark-display');
-  for (const [tab, name] of [['דף הבית', 'home'], ['חשבונות', 'accounts']]) {
+  await page.goBack();
+  await settle(600);
+  await shot('view-dark-settings');
+  await page.goBack();
+  await settle(600);
+  for (const [tab, name] of [['בית', 'home'], ['הון', 'accounts'], ['תזרים', 'cashflow'], ['ביטוחים', 'insurance']]) {
     await tap(tab);
     await settle(700);
     await shot(`view-dark-${name}`);
   }
-  await tap('הגדרות');
-  await settle(600);
-  await shot('view-dark-settings');
+  await openMenu('הגדרות');
   await tap('תצוגה');
   await settle(600);
   await tap('בהיר');
@@ -230,9 +275,11 @@ const harFile = () => {
   return file;
 };
 await step('insurance: import from הר הביטוח', async () => {
-  await tap('חשבונות');
-  await settle();
-  await page.locator('[aria-label="ביטוחים"]:visible').last().click();
+  await page.goBack();
+  await settle(500);
+  await page.goBack();
+  await settle(500);
+  await tap('ביטוחים');
   await settle(900);
   if (!page.url().includes('/insurance')) throw new Error(`the insurance screen didn't open (${page.url()})`);
   await shot('view-insurance-empty');
@@ -272,37 +319,115 @@ await step('insurance: import from הר הביטוח', async () => {
   if (!backPointsRight) throw new Error('the back arrow points left (should point right in Hebrew)');
   await page.goBack();
   await settle(600);
-  await page.goBack();
-  await settle(600);
-  await page.getByText('דף הבית').last().waitFor({ timeout: 5000 }); // back at the tabs
+  await page.locator('[aria-label="הוספה"]:visible').last().waitFor({ timeout: 5000 }); // back at the tabs
 });
 
+/** "+" → an option: opens the file chooser straight away, with this file. */
+const addFile = async (option, file) => {
+  await page.locator('[aria-label="הוספה"]:visible').last().click();
+  await settle(600);
+  const chooser = page.waitForEvent('filechooser');
+  if (option === 'זהה לבד') await page.locator('[aria-label^="זהה לבד"]:visible').last().click();
+  else await tap(option);
+  await (await chooser).setFiles(file);
+};
 await step('import an Excel file', async () => {
-  await tap('ייבוא');
+  await tap('בית');
   await settle();
+  await page.locator('[aria-label="הוספה"]:visible').last().click();
+  await settle(700);
+  await shot('view-add-sheet');
+  await page.locator('[aria-label="סגירה"]:visible').last().click();
+  await settle(500);
   const ws = XLSX.utils.aoa_to_sheet([['תאריך', 'תיאור', 'סכום'], ['01/12/2026', 'שופרסל', -120], ['02/12/2026', 'משכורת', 9000]]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'תנועות');
   const file = join(SHOTS, 'bank.xls');
   writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'biff8' })); // old .xls: needs the code-page tables chunk
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByText('העלאת קובץ', { exact: true }).last().click();
-  await (await chooser).setFiles(file);
+  await addFile('עו"ש', file);
   await settle(2500);
   const crashed = await page.getByText(/utils|undefined is not/).count();
   if (crashed) throw new Error('the Excel file crashed the reader');
   // An unknown layout goes to the AI to map the columns: the rows it got show the file was read.
   if (!JSON.stringify(tableRows ?? '').includes('שופרסל')) throw new Error('the file was not read');
 });
-await step('a הר הביטוח file in the Import tab goes to the insurance import, not to the AI', async () => {
-  await tap('ייבוא');
-  await settle();
+await step('a הר הביטוח file through "זהה לבד" goes to the insurance import, not to the AI', async () => {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
   tableRows = null;
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByText('העלאת קובץ', { exact: true }).last().click();
-  await (await chooser).setFiles(harFile());
+  await addFile('זהה לבד', harFile());
   await page.getByText('שמירת הביטוחים').last().waitFor({ timeout: 5000 });
   if (tableRows) throw new Error('the insurance file was sent to the AI');
+});
+
+await step('a card file: a confirm card first, nothing saved before "yes"', async () => {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
+  cardMapping = {
+    source_type: 'credit_card', institution: 'max', account_hint: '1234', owner_name: 'חלי כהן', header_row: 0, date_col: 0, description_col: 1,
+    processed_date_col: null, amount_col: 2, debit_col: null, credit_col: null, balance_col: null, original_amount_col: null, original_currency_col: null,
+    installments_col: null, memo_col: null, date_format: 'DMY', expenses_are_negative: true, closing_balance: null, notes: '',
+  };
+  const ws = XLSX.utils.aoa_to_sheet([['תאריך', 'בית עסק', 'סכום'], ['03/12/2026', 'שופרסל', -220], ['05/12/2026', 'פז', -180]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'עסקאות');
+  const file = join(SHOTS, 'max.xlsx');
+  writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  saves = [];
+  await addFile('כרטיס אשראי', file);
+  await page.getByText('כן, לשמור').last().waitFor({ timeout: 8000 });
+  await page.getByText(/נראה כמו פירוט כרטיס אשראי/).last().waitFor();
+  await page.getByText(/בקובץ מופיע השם חלי/).last().waitFor(); // the uploader chose "mine", the file says חלי
+  await shot('view-confirm-card');
+  if (saves.length) throw new Error(`saved before confirming: ${saves.join(', ')}`);
+  await tap('לא, לתקן');
+  await page.getByText(/לאיזה חשבון/).last().waitFor({ timeout: 3000 });
+  await tap('אישור ושמירה');
+  await page.getByText(/נוספו/).last().waitFor({ timeout: 8000 });
+  if (!saves.includes('transactions')) throw new Error('not saved after confirming');
+  cardMapping = null;
+});
+
+await step('cash flow: a recurring income', async () => {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
+  await tap('תזרים');
+  await settle(900);
+  await page.getByText('נשאר החודש').last().waitFor({ timeout: 5000 });
+  await shot('view-cashflow-empty');
+  await tap('הוספת הכנסה קבועה');
+  await settle(800);
+  const amount = page.locator('input:visible').nth(1);
+  await amount.fill('12000');
+  await tap('הוספה');
+  await settle(1200);
+  if (incomes.length !== 1 || Number(incomes[0].amount) !== 12000 || incomes[0].owner_user_id !== UID) throw new Error(`income not saved right: ${JSON.stringify(incomes)}`);
+  await page.getByText('משכורת', { exact: true }).last().waitFor({ timeout: 5000 });
+  await shot('view-cashflow');
+});
+
+await step('future plans: from the menu, and a card on home', async () => {
+  await openMenu('תכניות לעתיד');
+  await page.getByText('מה אתם רוצים להשיג?').last().waitFor({ timeout: 5000 });
+  await tap('תכנית חדשה');
+  await settle(800);
+  const inputs = page.locator('input:visible');
+  await inputs.nth(1).fill('200000');
+  await inputs.nth(2).fill('12/2028');
+  await inputs.nth(3).fill('50000');
+  await inputs.nth(4).fill('5000');
+  await page.getByText(/חסרים/).last().waitFor();
+  await shot('view-plan-edit');
+  await tap('הוספה');
+  await settle(1200);
+  if (plans.length !== 1 || plans[0].title !== 'דירה' || plans[0].target_date !== '2028-12-01') throw new Error(`plan not saved right: ${JSON.stringify(plans)}`);
+  await shot('view-plans');
+  await page.goBack();
+  await settle(800);
+  await tap('בית');
+  await settle(900);
+  await page.getByText('תכניות לעתיד').last().waitFor({ timeout: 5000 });
+  await shot('view-home-plans');
 });
 
 await browser.close();

@@ -1,8 +1,12 @@
+// Uploading a file: opened from the "+" sheet (with the file and whose it is), from a product
+// heading in הון, or from an account ("update from a new report"). The AI reads the file, and
+// a confirm card says what was found ("a קרן השתלמות report of איתי, from אלטשולר. Right?"):
+// nothing is saved before "yes". "Fix" opens the full choice (which account, whose).
+
 import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as DocumentPicker from 'expo-document-picker';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import AdviceView from '@/components/AdviceView';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
@@ -36,13 +40,11 @@ import {
   type ImportRow,
 } from '@/lib/imports';
 import { planReport, type PlannedProduct } from '@/lib/reportPlan';
-import { DueReportsCard } from '@/components/DueReports';
-import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
 import { isHarHabituach } from '@/lib/insurance';
-import { setPendingInsuranceFile } from '@/lib/pendingImport';
+import { pickFile, setPendingInsuranceFile, takePendingUpload } from '@/lib/pendingImport';
 
 const NEW = '__new__';
 const JOINT = '__joint__';
@@ -71,9 +73,13 @@ type SavedFile = { fileName: string; data: ArrayBuffer; isPdf: boolean };
 /** A product found in a report, with the user's choices for it. */
 type ReviewItem = PlannedProduct & { accountChoice: string; owner: string; newName: string };
 
-export default function ImportScreen() {
+export default function UploadScreen() {
   const { household, members, userId } = useHousehold();
   const [accounts, setAccounts] = useState<Account[]>([]);
+  // The latest accounts, for choosing defaults right after loading (state isn't updated yet then).
+  const accountsRef = useRef<Account[]>([]);
+  // The details (which account, whose) are open: after "no, fix it", or when there's nothing to confirm.
+  const [fixing, setFixing] = useState(false);
   const [imports, setImports] = useState<ImportRow[]>([]);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [modeChoice, setMode] = useState<Mode>('save');
@@ -87,7 +93,9 @@ export default function ImportScreen() {
   const { refresh: refreshDue } = useDueReports();
 
   // Opened from a product heading ("+" → upload a report) or from an account ("update from a new report").
-  const params = useLocalSearchParams<{ kind?: string; accountId?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; accountId?: string; owner?: string }>();
+  /** Whose, as chosen in the "+" sheet (a member's id, or JOINT). */
+  const chosenOwner = params.owner || null;
   const targetAccount = params.accountId ? accounts.find((a) => a.id === params.accountId) : undefined;
   const expected: AccountKind | null = targetAccount?.kind ?? (params.kind && params.kind in KINDS ? (params.kind as AccountKind) : null);
   const clearTarget = () => router.setParams({ kind: '', accountId: '' });
@@ -96,39 +104,37 @@ export default function ImportScreen() {
 
   const reload = useCallback(async () => {
     const [a, i] = await Promise.all([fetchAccounts(household.id), fetchImports(household.id)]);
+    accountsRef.current = a;
     setAccounts(a);
     setImports(i);
   }, [household.id]);
 
-  useFocusEffect(
-    useCallback(() => {
-      reload().catch((e) => setError((e as Error).message));
-    }, [reload]),
-  );
+  // A file picked in the "+" sheet is read as soon as the accounts are loaded.
+  useEffect(() => {
+    const file = takePendingUpload();
+    reload()
+      .then(() => (file ? read(file) : undefined))
+      .catch((e) => setError((e as Error).message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
+  }, []);
 
   // --- picking & analyzing ----------------------------------------------------
 
   async function pick() {
     setError(null);
-    const res = await DocumentPicker.getDocumentAsync({
-      type: [
-        'application/pdf',
-        'application/vnd.ms-excel',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'text/csv',
-        'text/html',
-        '*/*',
-      ],
-      copyToCacheDirectory: false,
-      multiple: false,
-    });
-    if (res.canceled || !res.assets?.[0]) return;
-    const asset = res.assets[0];
-    const fileName = asset.name ?? 'file';
+    let file: Awaited<ReturnType<typeof pickFile>>;
+    try {
+      file = await pickFile();
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    if (file) await read(file);
+  }
+
+  async function read({ fileName, data, isPdf }: { fileName: string; data: ArrayBuffer; isPdf: boolean }) {
+    setFixing(false);
     try {
       setStep({ kind: 'working', message: 'קורא את הקובץ…' });
-      const data: ArrayBuffer = asset.file ? await asset.file.arrayBuffer() : await (await fetch(asset.uri)).arrayBuffer();
-      const isPdf = /\.pdf$/i.test(fileName) || asset.mimeType === 'application/pdf';
       lastFile.current = mode === 'save' ? { fileName, data, isPdf } : null;
       if (mode === 'analyze') await analyzeOnly(fileName, data, isPdf);
       else if (isPdf) await handlePdf(fileName, data);
@@ -270,7 +276,7 @@ export default function ImportScreen() {
       if (err && 'error' in err) throw new Error(err.error);
       const type = analyzed[0]?.mapping?.source_type;
       if (type === 'investments') throw new SheetIsReport();
-      if (type === 'insurance_list') throw new Error('זה נראה כמו קובץ ביטוחים. ביטוחים מעלים במסך הביטוחים (חשבונות ← ביטוחים).');
+      if (type === 'insurance_list') throw new Error('זה נראה כמו קובץ ביטוחים. ביטוחים מעלים בטאב ביטוחים.');
       throw new Error('לא הצלחתי לזהות תנועות בקובץ. אם זה ייצוא מהבנק או מחברת האשראי, שלחו לי דוגמה ואוסיף תמיכה.');
     }
 
@@ -297,16 +303,23 @@ export default function ImportScreen() {
     ownerName: string | null,
     taken: Set<string> = new Set(),
   ): { accountChoice: string; owner: string } {
-    const candidates = kind ? accounts.filter((a) => a.kind === kind && !taken.has(a.id)) : [];
+    const all = accountsRef.current;
+    const target = params.accountId ? all.find((a) => a.id === params.accountId) : undefined;
+    // Chosen in the "+" sheet: that person's accounts (or joint ones), never the other person's.
+    const ownerId = chosenOwner === JOINT ? null : chosenOwner;
+    const candidates = kind
+      ? all.filter((a) => a.kind === kind && !taken.has(a.id) && (!chosenOwner || a.owner_user_id === ownerId || a.owner_user_id == null))
+      : [];
     const inst = normalizeInstitution(institution);
     const best =
-      (targetAccount && targetAccount.kind === kind && !taken.has(targetAccount.id) ? targetAccount : undefined) ??
+      (target && target.kind === kind && !taken.has(target.id) ? target : undefined) ??
       candidates.find((a) => inst && a.institution === inst && hint && (a.name.includes(hint) || a.external_id === hint)) ??
+      candidates.find((a) => inst && a.institution === inst && a.owner_user_id === ownerId) ??
       candidates.find((a) => inst && a.institution === inst) ??
       (candidates.length === 1 ? candidates[0] : undefined);
     const m = ownerName ? members.find((x) => ownerName.includes(x.display_name)) : undefined;
     const personal = kind === 'credit_card' || (kind != null && KINDS[kind].perPerson);
-    return { accountChoice: best?.id ?? NEW, owner: m?.user_id ?? (personal ? userId : JOINT) };
+    return { accountChoice: best?.id ?? NEW, owner: chosenOwner ?? m?.user_id ?? (personal ? userId : JOINT) };
   }
 
   function prepareReview(kind: AccountKind | null, institution: string | null, hint: string | null, ownerName: string | null) {
@@ -443,24 +456,50 @@ export default function ImportScreen() {
     );
   }
 
+  /** Whose, in words. */
+  const ownerName = (id: string) => (id === JOINT ? 'משותף' : (members.find((m) => m.user_id === id)?.display_name ?? ''));
+  /** Where it goes, in words: an existing account, or a new one of someone. */
+  const target = (c: Choice) =>
+    c.accountChoice === NEW ? `חשבון חדש${c.owner === JOINT ? ' משותף' : ` של ${ownerName(c.owner)}`}` : `לחשבון "${accounts.find((a) => a.id === c.accountChoice)?.name ?? ''}"`;
+  /** The file names someone else than the person chosen in the "+" sheet. */
+  const otherName = (detected: string | null) => {
+    if (!chosenOwner || chosenOwner === JOINT || !detected) return null;
+    const m = members.find((x) => detected.includes(x.display_name));
+    return m && m.user_id !== chosenOwner ? m.display_name : null;
+  };
+
   if (step.kind === 'table') {
     const kind: AccountKind = step.mapping.source_type === 'credit_card' ? 'credit_card' : 'bank';
+    const from = institutionLabel(step.mapping.institution);
+    const other = otherName(step.mapping.owner_name);
     return (
       <Screen>
-        <TableSummary step={step} />
-        <AccountPicker
-          kind={kind}
-          accounts={accounts}
-          members={members}
-          value={{ accountChoice, owner, newName }}
-          onChange={(c) => {
-            if (c.accountChoice !== undefined) setAccountChoice(c.accountChoice);
-            if (c.owner !== undefined) setOwner(c.owner);
-            if (c.newName !== undefined) setNewName(c.newName);
-          }}
+        {expected && expected !== kind ? <Notice tone="warning">{`ביקשת ${KINDS[expected].label}, אבל זה נראה כמו ${KINDS[kind].label}. כדאי לבדוק שזה הקובץ הנכון.`}</Notice> : null}
+        <ConfirmCard
+          sentence={`נראה כמו ${kind === 'credit_card' ? 'פירוט כרטיס אשראי' : 'תנועות עו"ש'}${from ? ` מ${from}` : ''}, ${step.transactions.length} תנועות. נשמור ${target({ accountChoice, owner, newName })}. נכון?`}
+          warning={other ? `בקובץ מופיע השם ${other}. אם זה שלו או שלה, לחצו "לא, לתקן".` : null}
+          fixing={fixing}
+          onYes={confirmTable}
+          onFix={() => setFixing(true)}
         />
+        <TableSummary step={step} />
+        {fixing ? (
+          <>
+            <AccountPicker
+              kind={kind}
+              accounts={accounts}
+              members={members}
+              value={{ accountChoice, owner, newName }}
+              onChange={(c) => {
+                if (c.accountChoice !== undefined) setAccountChoice(c.accountChoice);
+                if (c.owner !== undefined) setOwner(c.owner);
+                if (c.newName !== undefined) setNewName(c.newName);
+              }}
+            />
+            <Button title="אישור ושמירה" onPress={confirmTable} />
+          </>
+        ) : null}
         <ErrorText>{error}</ErrorText>
-        <Button title="אישור ושמירה" onPress={confirmTable} />
         <Button title="ביטול" variant="secondary" onPress={() => setStep({ kind: 'idle' })} />
       </Screen>
     );
@@ -469,8 +508,25 @@ export default function ImportScreen() {
   if (step.kind === 'report') {
     const expectedLabel = expected ? KINDS[expected].label : null;
     const count = step.items.filter((i) => i.include).length;
+    const chosen = step.items.filter((i) => i.include);
+    const sentence =
+      chosen.length === 0
+        ? null
+        : `נראה כמו ${chosen
+            .map((i) => `${REPORT_LABELS[i.report.report_type]}${i.report.institution ? ` מ${i.report.institution}` : ''}${i.kind ? ` (${target(i)})` : ''}`)
+            .join('; ')}. נכון?`;
+    const other = chosen.map((i) => otherName(i.report.owner_name)).find(Boolean) ?? null;
     return (
       <Screen>
+        {sentence ? (
+          <ConfirmCard
+            sentence={sentence}
+            warning={other ? `בדוח מופיע השם ${other}. אם הדוח שלו או שלה, לחצו "לא, לתקן".` : null}
+            fixing={fixing}
+            onYes={confirmReport}
+            onFix={() => setFixing(true)}
+          />
+        ) : null}
         {expectedLabel && !step.expectedFound ? (
           <Notice tone="warning">{`ביקשת להעלות ${expectedLabel}, אבל לא מצאנו ${expectedLabel} בדוח. אולי זה דוח אחר?`}</Notice>
         ) : null}
@@ -498,7 +554,7 @@ export default function ImportScreen() {
               </Card>
             ) : null}
             <ReportSummary report={item.report} />
-            {item.include && item.kind ? (
+            {fixing && item.include && item.kind ? (
               <AccountPicker
                 kind={item.kind}
                 accounts={accounts}
@@ -510,11 +566,13 @@ export default function ImportScreen() {
           </View>
         ))}
         <ErrorText>{error}</ErrorText>
-        <Button
-          title={count === 0 ? 'לא נבחר מה לשמור' : count === 1 ? 'אישור ושמירה' : `שמירת ${count} מוצרים`}
-          onPress={confirmReport}
-          disabled={count === 0}
-        />
+        {fixing || count === 0 ? (
+          <Button
+            title={count === 0 ? 'לא נבחר מה לשמור' : count === 1 ? 'אישור ושמירה' : `שמירת ${count} מוצרים`}
+            onPress={confirmReport}
+            disabled={count === 0}
+          />
+        ) : null}
         <Button title="ביטול" variant="secondary" onPress={() => setStep({ kind: 'idle' })} />
       </Screen>
     );
@@ -542,8 +600,10 @@ export default function ImportScreen() {
               }}
             />
           ) : null}
+          <Button title="סיום" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </Card>
       ) : null}
+      <Stack.Screen options={{ title: expected ? `העלאת ${KINDS[expected].label}` : 'העלאת קובץ' }} />
 
       {expected ? (
         <Card style={[styles.row, { gap: 10, backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }] as never}>
@@ -590,9 +650,6 @@ export default function ImportScreen() {
       </Pressable>
       <ErrorText>{error}</ErrorText>
 
-      {expected ? null : <DueReportsCard accounts={accounts} />}
-
-      {expected ? null : <MonthlyInsights />}
 
       {imports.length > 0 ? (
         <>
@@ -753,6 +810,41 @@ function AccountPicker({
         </Card>
       ) : null}
     </>
+  );
+}
+
+/** What the AI found, in one sentence, with "yes" and "no, fix it". Nothing is saved before "yes". */
+function ConfirmCard({
+  sentence,
+  warning,
+  fixing,
+  onYes,
+  onFix,
+}: {
+  sentence: string;
+  warning: string | null;
+  fixing: boolean;
+  onYes: () => void;
+  onFix: () => void;
+}) {
+  return (
+    <Card style={{ gap: 12, backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+        <Ionicons name="scan-outline" size={22} color={colors.primary} style={{ marginTop: 2 }} />
+        <PrivateText style={{ flex: 1, fontSize: 17, lineHeight: 25, fontWeight: '600' }}>{sentence}</PrivateText>
+      </View>
+      {warning ? <Text style={{ color: colors.warning, fontSize: 14 }}>{warning}</Text> : null}
+      {fixing ? null : (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button title="כן, לשמור" onPress={onYes} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button title="לא, לתקן" variant="secondary" onPress={onFix} />
+          </View>
+        </View>
+      )}
+    </Card>
   );
 }
 

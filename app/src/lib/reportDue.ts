@@ -85,11 +85,28 @@ export function nextReport(lastPeriodEnd: string, freq: Frequency): { periodEnd:
   return { periodEnd, availableFrom: addDays(periodEnd, GRACE_DAYS[freq]), label };
 }
 
+/**
+ * A credit card with a billing day: the next file is due on the first billing day after the last
+ * upload (or after the last charge in it, if that's later). "Soon" starts 3 days before.
+ */
+export function nextBilling(lastCovered: string, billingDay: number): { availableFrom: string; label: string } {
+  const after = parse(lastCovered);
+  for (let k = 0; k < 3; k++) {
+    const y = after.getUTCFullYear();
+    const m = after.getUTCMonth() + k;
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const d = new Date(Date.UTC(y, m, Math.min(Math.max(1, billingDay), last)));
+    if (iso(d) > lastCovered) return { availableFrom: iso(d), label: `חיוב ${MONTHS[d.getUTCMonth()]}` };
+  }
+  throw new Error('unreachable');
+}
+export const BILLING_SOON_DAYS = 3;
+
 export type DueStatus = 'due' | 'soon' | 'ok';
 
-export function dueStatus(availableFrom: string, today: string): DueStatus {
+export function dueStatus(availableFrom: string, today: string, soonDays = SOON_DAYS): DueStatus {
   if (today >= availableFrom) return 'due';
-  if (today >= addDays(availableFrom, -SOON_DAYS)) return 'soon';
+  if (today >= addDays(availableFrom, -soonDays)) return 'soon';
   return 'ok';
 }
 
@@ -102,7 +119,7 @@ export type DueItem = {
   lastPeriodEnd: string;
 };
 
-type AccountLike = { id: string; kind: AccountKind; archived?: boolean; details?: { report_frequency?: Frequency | null } | null };
+type AccountLike = { id: string; kind: AccountKind; archived?: boolean; details?: { report_frequency?: Frequency | null; billing_day?: number | null } | null };
 type ImportLike = { account_id: string | null; period_end: string | null; created_at: string };
 
 /**
@@ -112,10 +129,13 @@ type ImportLike = { account_id: string | null; period_end: string | null; create
  */
 export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today: string, household: KindFrequencies | null = null): DueItem[] {
   const last = new Map<string, string>();
+  const uploaded = new Map<string, string>();
   for (const i of imports) {
     if (!i.account_id) continue;
     const end = (i.period_end ?? i.created_at).slice(0, 10);
     if (!last.has(i.account_id) || end > last.get(i.account_id)!) last.set(i.account_id, end);
+    const at = i.created_at.slice(0, 10);
+    if (!uploaded.has(i.account_id) || at > uploaded.get(i.account_id)!) uploaded.set(i.account_id, at);
   }
   const rank: Record<DueStatus, number> = { due: 0, soon: 1, ok: 2 };
   return accounts
@@ -123,6 +143,12 @@ export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today
     .flatMap((a): DueItem[] => {
       const own = a.details?.report_frequency;
       const frequency = own && VALID.includes(own) ? own : defaultFrequency(a.kind, household);
+      const billingDay = a.kind === 'credit_card' ? a.details?.billing_day : null;
+      if (billingDay && frequency !== 'none') {
+        const covered = [last.get(a.id)!, uploaded.get(a.id)!].sort().at(-1)!;
+        const bill = nextBilling(covered, billingDay);
+        return [{ accountId: a.id, status: dueStatus(bill.availableFrom, today, BILLING_SOON_DAYS), frequency, label: bill.label, availableFrom: bill.availableFrom, lastPeriodEnd: last.get(a.id)! }];
+      }
       const next = nextReport(last.get(a.id)!, frequency);
       if (!next) return [];
       return [{ accountId: a.id, status: dueStatus(next.availableFrom, today), frequency, label: next.label, availableFrom: next.availableFrom, lastPeriodEnd: last.get(a.id)! }];

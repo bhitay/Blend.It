@@ -3,6 +3,8 @@ import { KINDS, type AccountKind } from './accountKinds';
 import { todayISO } from './format';
 import type { Frequency, KindFrequencies } from './reportDue';
 import type { Policy, PolicyInput } from './insurance';
+import type { IncomeInput, IncomeMonth, RecurringIncome } from './cashflow';
+import type { Plan, PlanInput } from './plans';
 
 export type Household = {
   id: string;
@@ -61,6 +63,8 @@ export type AccountDetails = {
   as_of?: string;
   /** How often a new report is expected (reminders). Unset = the default for the kind. */
   report_frequency?: 'monthly' | 'quarterly' | 'yearly' | 'none' | null;
+  /** Credit cards: the day of the month the card is charged (a reminder to upload the file). */
+  billing_day?: number | null;
 } & PropertyDetails;
 
 /** Real-estate accounts (kind 'real_estate'). The value itself is the account balance. */
@@ -470,4 +474,98 @@ export async function updatePolicy(id: string, changes: Partial<PolicyInput>): P
 
 export async function deletePolicy(id: string): Promise<void> {
   check(await supabase.from('insurance_policies').delete().eq('id', id));
+}
+
+// --- cash flow: recurring incomes (migration 0013) ---------------------------------
+
+/** True when an error means migration 0013 hasn't been run yet (the screens then explain it). */
+export const isMissingTable = (e: unknown) => /recurring_incomes|income_months|future_plans|schema cache|does not exist|42P01|PGRST205/i.test((e as Error)?.message ?? '');
+
+const num = (v: unknown) => (v == null ? null : Number(v));
+
+export async function fetchIncomes(householdId: string): Promise<RecurringIncome[]> {
+  const rows = check(await supabase.from('recurring_incomes').select('*').eq('household_id', householdId).order('created_at')) as RecurringIncome[];
+  return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
+export async function fetchIncome(id: string): Promise<RecurringIncome | null> {
+  const row = check(await supabase.from('recurring_incomes').select('*').eq('id', id).maybeSingle()) as RecurringIncome | null;
+  return row ? { ...row, amount: Number(row.amount) } : null;
+}
+
+export async function createIncome(householdId: string, input: IncomeInput): Promise<string> {
+  const row = check(await supabase.from('recurring_incomes').insert({ ...input, household_id: householdId }).select('id').single()) as { id: string };
+  return row.id;
+}
+
+export async function updateIncome(id: string, changes: Partial<IncomeInput>): Promise<void> {
+  check(await supabase.from('recurring_incomes').update({ ...changes, updated_at: new Date().toISOString() }).eq('id', id));
+}
+
+export async function deleteIncome(id: string): Promise<void> {
+  check(await supabase.from('recurring_incomes').delete().eq('id', id));
+}
+
+/** The months that differed, from `fromMonth` on, for the household's incomes. */
+export async function fetchIncomeMonths(householdId: string, fromMonth: string): Promise<IncomeMonth[]> {
+  const rows = check(
+    await supabase
+      .from('income_months')
+      .select('income_id, month, amount, gross, source, recurring_incomes!inner(household_id)')
+      .eq('recurring_incomes.household_id', householdId)
+      .gte('month', fromMonth),
+  ) as unknown as IncomeMonth[];
+  return rows.map((r) => ({ income_id: r.income_id, month: r.month, amount: Number(r.amount), gross: num(r.gross), source: r.source }));
+}
+
+/** This month came in differently (or from the payslip). */
+export async function setIncomeMonth(m: IncomeMonth): Promise<void> {
+  check(await supabase.from('income_months').upsert({ ...m, updated_at: new Date().toISOString() }, { onConflict: 'income_id,month' }));
+}
+
+/** Back to the usual amount for that month. */
+export async function clearIncomeMonth(incomeId: string, month: string): Promise<void> {
+  check(await supabase.from('income_months').delete().eq('income_id', incomeId).eq('month', month));
+}
+
+/** Credit-card charges from `fromDate` on (for the monthly cash flow). */
+export async function fetchCardTransactions(householdId: string, fromDate: string): Promise<{ account_id: string; date: string; amount: number; is_transfer: boolean }[]> {
+  const rows = check(
+    await supabase
+      .from('transactions')
+      .select('account_id, date, amount, is_transfer, accounts!inner(household_id, kind)')
+      .eq('accounts.household_id', householdId)
+      .eq('accounts.kind', 'credit_card')
+      .gte('date', fromDate)
+      .limit(5000),
+  ) as unknown as { account_id: string; date: string; amount: number; is_transfer: boolean }[];
+  return rows.map((r) => ({ account_id: r.account_id, date: r.date, amount: Number(r.amount), is_transfer: !!r.is_transfer }));
+}
+
+// --- future plans (migration 0013) ---------------------------------------------------
+
+function normalizePlan(p: Plan): Plan {
+  return { ...p, target_amount: Number(p.target_amount), saved_amount: Number(p.saved_amount ?? 0), monthly_contribution: num(p.monthly_contribution) };
+}
+
+export async function fetchPlans(householdId: string): Promise<Plan[]> {
+  const rows = check(await supabase.from('future_plans').select('*').eq('household_id', householdId).order('target_date', { nullsFirst: false }).order('created_at')) as Plan[];
+  return rows.map(normalizePlan);
+}
+
+export async function fetchPlan(id: string): Promise<Plan | null> {
+  const row = check(await supabase.from('future_plans').select('*').eq('id', id).maybeSingle()) as Plan | null;
+  return row ? normalizePlan(row) : null;
+}
+
+export async function createPlan(householdId: string, input: PlanInput): Promise<void> {
+  check(await supabase.from('future_plans').insert({ ...input, household_id: householdId }));
+}
+
+export async function updatePlan(id: string, changes: Partial<PlanInput>): Promise<void> {
+  check(await supabase.from('future_plans').update({ ...changes, updated_at: new Date().toISOString() }).eq('id', id));
+}
+
+export async function deletePlan(id: string): Promise<void> {
+  check(await supabase.from('future_plans').delete().eq('id', id));
 }

@@ -1,4 +1,4 @@
-// "Our portfolio": one card per group (עו"ש, פנסיה, השתלמות…) with a clear heading and
+// הון ("our capital"): one card per group (עו"ש, פנסיה, השתלמות…) with a clear heading and
 // total. Inside: each product's accounts (each row opens the account), and at the bottom
 // the products the family doesn't have yet, as "+" chips.
 
@@ -20,13 +20,13 @@ import { colorOf } from '@/lib/memberColors';
 import { propertyOfMortgage, unlinkedMortgages } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
-import { usePolicies } from '@/lib/usePolicies';
-import { InsuranceCard } from '@/components/Insurance';
+
+/** Shown in תזרים instead. */
+const FLOW_KINDS: AccountKind[] = ['credit_card'];
 
 export default function Accounts() {
   const { household, members, refreshHousehold } = useHousehold();
   const { accounts, error, refreshing, refresh } = useAccounts();
-  const { policies, missing: noInsurance } = usePolicies();
   const [hiddenKinds, setHidden] = useState<AccountKind[]>(household.hidden_kinds ?? []);
   const [adding, setAdding] = useState<AccountKind | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -36,7 +36,14 @@ export default function Accounts() {
 
   // A mortgage linked to a property is shown inside that property, like on the home screen.
   const nested = new Set(accounts.filter((a) => a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id)).map((a) => a.id));
-  const { groups, hidden } = buildCatalog(accounts, members, hiddenKinds, nested);
+  // Credit cards are money that moves each month: they're in תזרים, not here.
+  const { groups, hidden: hiddenAll } = buildCatalog(
+    accounts.filter((a) => !FLOW_KINDS.includes(a.kind)),
+    members,
+    [...hiddenKinds, ...FLOW_KINDS],
+    nested,
+  );
+  const hidden = hiddenAll.filter((k) => !FLOW_KINDS.includes(k));
   const unlinked = unlinkedMortgages(accounts);
 
   async function changeHidden(next: AccountKind[]) {
@@ -64,7 +71,6 @@ export default function Accounts() {
         {groups.map((g) => (
           <GroupCard key={g.id} group={g} accounts={accounts} unlinked={unlinked} members={members} onAdd={setAdding} />
         ))}
-        {policies && !noInsurance ? <InsuranceCard policies={policies} /> : null}
 
         {hidden.length > 0 ? (
           <View style={{ gap: 8, marginTop: 8 }}>
@@ -411,7 +417,7 @@ function AddSheet({
               icon="cloud-upload-outline"
               title="העלאת דוח"
               subtitle={info.hint}
-              onPress={() => go(() => router.push({ pathname: '/import', params: { kind } }))}
+              onPress={() => go(() => router.push({ pathname: '/upload', params: { kind } }))}
             />
           ) : null}
           {kind ? (

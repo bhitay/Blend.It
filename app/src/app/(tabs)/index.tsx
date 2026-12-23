@@ -17,6 +17,7 @@ import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 import { usePolicies } from '@/lib/usePolicies';
 import { InsuranceCard } from '@/components/Insurance';
+import { PlansCard } from '@/components/Plans';
 
 /** Home: net worth and its trend, what happened lately, and how the money splits. */
 export default function Home() {
@@ -131,6 +132,8 @@ export default function Home() {
         ) : null}
 
         <PropertyEquityCards accounts={accounts} snapshots={snapshots} />
+
+        <PlansCard accounts={accounts} />
 
         {policies?.length ? <InsuranceCard policies={policies} /> : null}
 

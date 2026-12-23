@@ -25,6 +25,9 @@ if (Platform.OS === 'web') {
   I18nManager.forceRTL(true);
 }
 
+// A page opened directly (a link, or after the app redraws in the other theme) has the tabs behind it.
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 function RootNavigator() {
   const { loading, session, household, mfaRequired, loadError, refreshHousehold } = useSession();
   const { locked } = usePrivacy();
@@ -77,7 +80,12 @@ function RootNavigator() {
               <Stack.Screen name="face-id" options={{ title: 'Face ID', presentation: 'modal' }} />
               <Stack.Screen name="property" options={{ title: 'הוספת דירה', presentation: 'modal' }} />
               <Stack.Screen name="category" options={{ title: 'סיווג', presentation: 'modal' }} />
-              <Stack.Screen name="insurance/index" options={{ title: 'ביטוחים' }} />
+              <Stack.Screen name="settings" options={{ headerShown: false }} />
+              <Stack.Screen name="upload" options={{ title: 'העלאת קובץ' }} />
+              <Stack.Screen name="import" options={{ title: '' }} />
+              <Stack.Screen name="income" options={{ title: 'הכנסה קבועה', presentation: 'modal' }} />
+              <Stack.Screen name="plans/index" options={{ title: 'תכניות לעתיד' }} />
+              <Stack.Screen name="plans/edit" options={{ title: 'תכנית', presentation: 'modal' }} />
               <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
               <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
             </Stack.Protected>

@@ -125,7 +125,7 @@ function lines(planned: { item: { accountId: string; label: string; availableFro
       label: item.label,
       availableFrom: item.availableFrom,
       isNew,
-      url: `${base}/import?accountId=${encodeURIComponent(item.accountId)}`,
+      url: `${base}/upload?accountId=${encodeURIComponent(item.accountId)}`,
       steps: guide?.steps,
       site: guide?.site,
     };

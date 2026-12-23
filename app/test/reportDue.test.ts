@@ -80,3 +80,17 @@ test('household frequency per kind; an account setting still wins; bad values ig
   assert.equal(defaultFrequency('pension', { pension: 'none' }), 'none');
   assert.equal(defaultFrequency('pension', null), 'quarterly');
 });
+
+test('credit card with a billing day: due on the first billing day after the last upload', async () => {
+  const { nextBilling } = await import('../src/lib/reportDue');
+  assert.deepEqual(nextBilling('2026-12-08', 10), { availableFrom: '2026-12-10', label: 'חיוב דצמבר' });
+  assert.equal(nextBilling('2026-12-10', 10).availableFrom, '2027-01-10');
+  assert.equal(nextBilling('2027-01-15', 31).availableFrom, '2027-01-31');
+  assert.equal(nextBilling('2027-01-31', 31).availableFrom, '2027-02-28');
+  const card = { id: 'c', kind: 'credit_card' as const, details: { billing_day: 10 } };
+  // Uploaded on the 11th (the charges in it end on the 8th): next one on 10/01, soon from 07/01.
+  const imports = [{ account_id: 'c', period_end: '2026-12-08', created_at: '2026-12-11T09:00:00Z' }];
+  assert.deepEqual(reportsDue([card], imports, '2027-01-06').map((i) => [i.status, i.availableFrom, i.label]), [['ok', '2027-01-10', 'חיוב ינואר']]);
+  assert.equal(reportsDue([card], imports, '2027-01-07')[0].status, 'soon');
+  assert.equal(reportsDue([card], imports, '2027-01-10')[0].status, 'due');
+});

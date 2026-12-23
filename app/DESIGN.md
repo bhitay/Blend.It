@@ -32,3 +32,14 @@ Written with the `frontend-design` skill (`.claude/skills/frontend-design`, from
   - no gradients as decoration,
   - no sparkle icons for AI.
 - **Amounts always go through `PrivateText`**, so hiding amounts hides all of them. The smoke test checks this on the insurance screen.
+
+## Navigation
+
+- **Bottom bar, five places:** בית, הון, [+], תזרים, ביטוחים.
+  - הון: the things with a balance (pension, השתלמות, גמל, investments, property, mortgage).
+  - תזרים: the money that moves each month. It doesn't change the net worth.
+- **The "+"** (`components/AddSheet.tsx`) is the one way to add anything. It's a raised pine circle, a little bigger than the tabs.
+  - The sheet asks whose first (the person adding, by default), then what: "זהה לבד" or a type, grouped as הון / תזרים / ביטוח.
+  - A file is never saved before the confirm card's "yes".
+- **The three-line menu** at the top right (`components/HeaderMenu.tsx`) holds the places you visit now and then: future plans, family members, reminders, settings.
+

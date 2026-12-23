@@ -28,6 +28,7 @@ export default function EditAccount() {
   const [liquidity, setLiquidity] = useState('');
   const [product, setProduct] = useState('');
   const [frequency, setFrequency] = useState<Frequency | 'auto'>('auto');
+  const [billingDay, setBillingDay] = useState('');
   const { refresh: refreshDue } = useDueReports();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export default function EditAccount() {
       setLiquidity(d.liquidity_date ? d.liquidity_date.split('-').reverse().join('/') : '');
       setProduct(d.product_name ?? '');
       setFrequency(d.report_frequency ?? 'auto');
+      setBillingDay(d.billing_day ? String(d.billing_day) : '');
     }, (e) => setError((e as Error).message));
   }, [id]);
 
@@ -85,6 +87,13 @@ export default function EditAccount() {
     }
     details.product_name = product.trim() || null;
     details.report_frequency = frequency === 'auto' ? null : frequency;
+    if (kind === 'credit_card' && billingDay.trim()) {
+      const day = Number(billingDay.trim());
+      if (!Number.isInteger(day) || day < 1 || day > 31) return setError('יום החיוב צריך להיות בין 1 ל-31');
+      details.billing_day = day;
+    } else {
+      details.billing_day = null;
+    }
     const inst = institution.trim();
     setBusy(true);
     try {
@@ -142,6 +151,18 @@ export default function EditAccount() {
             value={frequency}
             onChange={(v) => setFrequency(v as Frequency | 'auto')}
           />
+          {kind === 'credit_card' ? (
+            <Card>
+              <Field
+                label="יום החיוב בחודש"
+                value={billingDay}
+                onChangeText={setBillingDay}
+                placeholder="למשל: 10"
+                keyboardType="number-pad"
+                hint="ביום החיוב תגיע תזכורת להעלות את הקובץ של הכרטיס (באפליקציה, ובמייל אם התזכורות במייל פעילות)."
+              />
+            </Card>
+          ) : null}
         </>
       ) : null}
 

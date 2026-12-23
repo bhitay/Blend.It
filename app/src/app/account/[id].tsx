@@ -246,7 +246,7 @@ export default function AccountDetails() {
           <Button
             title="עדכון מדוח חדש"
             variant={due?.status === 'due' ? 'primary' : 'secondary'}
-            onPress={() => router.push({ pathname: '/import', params: { accountId: account.id } })}
+            onPress={() => router.push({ pathname: '/upload', params: { accountId: account.id } })}
           />
         </>
       ) : null}
