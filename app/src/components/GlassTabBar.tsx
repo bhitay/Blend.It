@@ -1,11 +1,13 @@
 // Floating tab bar: a rounded "glass" capsule above the content (blurred, see-through), with the
-// active tab in a pill and its icon and label in the brand color.
+// active tab in a pill and its icon and label in the brand color. In the middle, a raised green
+// "+" (a little bigger than the tabs, near the thumb) opens the add sheet (components/AddSheet.tsx).
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, I18nManager, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AddSheet from './AddSheet';
 import { colors, fonts, isDark } from './ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -15,10 +17,14 @@ export const TAB_BAR_SPACE = 104;
 
 export const TAB_ICONS: Record<string, IconName> = {
   index: 'home',
-  import: 'documents',
-  accounts: 'wallet',
-  settings: 'settings',
+  accounts: 'pie-chart',
+  cashflow: 'swap-vertical',
+  insurance: 'shield-checkmark',
 };
+
+/** The "+" sits after this many tabs (the middle of five slots). */
+const PLUS_AFTER = 2;
+const PLUS_SIZE = 58;
 
 export default function GlassTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -29,18 +35,22 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
   const rtl = Platform.OS === 'web' || I18nManager.isRTL;
   const PAD = 6;
   const [tabW, setTabW] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const slots = state.routes.length + 1;
+  // The tab's place in the row: the ones after the "+" are one slot further.
+  const slotOf = (index: number) => (index < PLUS_AFTER ? index : index + 1);
   const x = useRef(new Animated.Value(0)).current;
   const placed = useRef(false);
   useEffect(() => {
     if (!tabW) return;
-    const to = (rtl ? -1 : 1) * state.index * tabW;
+    const to = (rtl ? -1 : 1) * slotOf(state.index) * tabW;
     if (!placed.current) {
       x.setValue(to);
       placed.current = true;
       return;
     }
     Animated.spring(x, { toValue: to, useNativeDriver: Platform.OS !== 'web', speed: 18, bounciness: 6 }).start();
-  }, [state.index, tabW, rtl, x]);
+  }, [state.index, tabW, rtl, x]); // slotOf is a fixed rule
 
   const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(20px) saturate(180%)', WebkitBackdropFilter: 'blur(20px) saturate(180%)' } as object) : {};
 
@@ -48,7 +58,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom - 6, 10), alignItems: 'center' }}>
       <View
         accessibilityRole="tablist"
-        onLayout={(e) => setTabW((e.nativeEvent.layout.width - PAD * 2) / state.routes.length)}
+        onLayout={(e) => setTabW((e.nativeEvent.layout.width - PAD * 2) / slots)}
         style={{
           flexDirection: 'row',
           width: '100%',
@@ -82,7 +92,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
             }}
           />
         ) : null}
-        {state.routes.map((route, index) => {
+        {state.routes.flatMap((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
           const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : (options.title ?? route.name);
@@ -95,7 +105,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
             if (!focused && !event.defaultPrevented) navigateToTab(route.key);
           };
 
-          return (
+          const tab = (
             <Pressable
               key={route.key}
               accessibilityRole="tab"
@@ -138,8 +148,40 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
               </Text>
             </Pressable>
           );
+          return index === PLUS_AFTER - 1 ? [tab, <PlusButton key="plus" onPress={() => setAdding(true)} />] : [tab];
         })}
       </View>
+      <AddSheet open={adding} onClose={() => setAdding(false)} />
+    </View>
+  );
+}
+
+function PlusButton({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="הוספה"
+        onPress={onPress}
+        style={({ pressed }) => ({
+          width: PLUS_SIZE,
+          height: PLUS_SIZE,
+          borderRadius: PLUS_SIZE / 2,
+          marginTop: -22, // raised a little above the bar
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.primary,
+          borderWidth: 4,
+          borderColor: colors.bg,
+          transform: [{ scale: pressed ? 0.94 : 1 }],
+          shadowColor: colors.primary,
+          shadowOpacity: 0.35,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
+        })}
+      >
+        <Ionicons name="add" size={32} color={colors.onPrimary} />
+      </Pressable>
     </View>
   );
 }

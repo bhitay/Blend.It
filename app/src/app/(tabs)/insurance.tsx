@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { PolicyRow, renewalText, useInsuredName } from '@/components/Insurance';
@@ -34,7 +34,6 @@ export default function InsuranceScreen() {
   if (missing) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'ביטוחים' }} />
         <Card>
           <Text style={{ fontWeight: '700' }}>הביטוחים עוד לא הופעלו בשרת</Text>
           <Text style={styles.muted}>צריך להריץ פעם אחת את מיגרציה 0012 ב-Supabase (SQL Editor). אחרי זה אפשר להוסיף ביטוחים.</Text>
@@ -51,7 +50,6 @@ export default function InsuranceScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'ביטוחים' }} />
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       {policies.length ? (

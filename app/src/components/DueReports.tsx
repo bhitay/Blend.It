@@ -80,7 +80,7 @@ export function DueReportsCard({ accounts, compact = false }: { accounts: Accoun
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`העלאת דוח ל${a.name}`}
-              onPress={() => router.push({ pathname: '/import', params: { accountId: a.id } })}
+              onPress={() => router.push({ pathname: '/upload', params: { accountId: a.id } })}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',

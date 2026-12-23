@@ -24,7 +24,7 @@ function currentMonth() {
 
 /**
  * The family's own monthly picture, from the transactions they saved: income, expenses,
- * recommendations and where the money went. Shown in the "ייבוא ותובנות" tab.
+ * recommendations and where the money went. Shown in the תזרים tab.
  */
 export function MonthlyInsights() {
   const { household } = useHousehold();
