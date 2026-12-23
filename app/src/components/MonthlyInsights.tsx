@@ -57,12 +57,14 @@ export function MonthlyInsights() {
     }, [load]),
   );
 
+  const hasData = (totals ?? []).length > 0;
+  // The current month is always first, even before anything was saved for it.
   const months = useMemo(
-    () => [...new Set((totals ?? []).map((t) => t.month))].sort().reverse().slice(0, 6),
+    () => [...new Set([currentMonth(), ...(totals ?? []).map((t) => t.month)])].sort().reverse().slice(0, 6),
     [totals],
   );
-  // Default: the latest full month with data (the current month is usually partial).
-  const selected = month ?? months.find((m) => m !== currentMonth()) ?? months[0] ?? null;
+  // Default: the current month (counted so far, by purchase date).
+  const selected = month ?? currentMonth();
 
   const summary = useMemo(() => (totals && selected ? summarizeMonth(totals, selected) : null), [totals, selected]);
   const insights: Insight[] = useMemo(
@@ -83,7 +85,7 @@ export function MonthlyInsights() {
 
   if (!totals) return error ? <ErrorText>{error}</ErrorText> : <ActivityIndicator color={colors.primary} />;
 
-  if (!selected || !summary) {
+  if (!hasData || !summary) {
     return (
       <>
         <SectionTitle>התובנות שלכם</SectionTitle>
@@ -121,6 +123,11 @@ export function MonthlyInsights() {
             <PrivateText style={[styles.muted, { fontSize: 13 }]}>משתנות {formatMoney(summary.variable)}</PrivateText>
           </View>
         </View>
+      ) : null}
+      {summary.income === 0 && summary.expenses === 0 ? (
+        <Text style={[styles.muted, { fontSize: 13 }]}>עוד אין תנועות שמורות בחודש הזה. מעלים קובץ, והוא יתעדכן.</Text>
+      ) : selected === currentMonth() ? (
+        <Text style={[styles.muted, { fontSize: 13 }]}>החודש עוד לא נגמר: אלה התנועות עד עכשיו.</Text>
       ) : null}
     </Card>
 

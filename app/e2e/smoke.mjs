@@ -322,13 +322,24 @@ await step('insurance: import from הר הביטוח', async () => {
   await page.locator('[aria-label="הוספה"]:visible').last().waitFor({ timeout: 5000 }); // back at the tabs
 });
 
-/** "+" → an option: opens the file chooser straight away, with this file. */
+/** "+" → an option, which only marks it (no file chooser yet) → "העלאת קובץ" → this file. */
 const addFile = async (option, file) => {
   await page.locator('[aria-label="הוספה"]:visible').last().click();
   await settle(600);
-  const chooser = page.waitForEvent('filechooser');
+  let early = false;
+  const onChooser = () => (early = true);
+  page.on('filechooser', onChooser);
   if (option === 'זהה לבד') await page.locator('[aria-label^="זהה לבד"]:visible').last().click();
   else await tap(option);
+  await settle(500);
+  page.off('filechooser', onChooser);
+  if (early) throw new Error(`tapping "${option}" opened the file chooser before "העלאת קובץ"`);
+  const marked = await page.locator('[aria-selected="true"]:visible, [aria-checked="true"]:visible').evaluateAll((els) => els.map((e) => e.textContent ?? '').join('|'));
+  const want = option === 'זהה לבד' ? 'זהה לבד' : option;
+  if (!marked.includes(want)) throw new Error(`"${option}" isn't marked as chosen (marked: ${marked})`);
+  if (option !== 'זהה לבד') await shot('view-add-sheet-chosen');
+  const chooser = page.waitForEvent('filechooser');
+  await tap('העלאת קובץ');
   await (await chooser).setFiles(file);
 };
 await step('import an Excel file', async () => {
@@ -337,6 +348,9 @@ await step('import an Excel file', async () => {
   await page.locator('[aria-label="הוספה"]:visible').last().click();
   await settle(700);
   await shot('view-add-sheet');
+  // A choice without a file: the button says "המשך", not "העלאת קובץ".
+  await tap('הכנסה קבועה');
+  await page.getByText('המשך', { exact: true }).last().waitFor({ timeout: 3000 });
   await page.locator('[aria-label="סגירה"]:visible').last().click();
   await settle(500);
   const ws = XLSX.utils.aoa_to_sheet([['תאריך', 'תיאור', 'סכום'], ['01/12/2026', 'שופרסל', -120], ['02/12/2026', 'משכורת', 9000]]);
