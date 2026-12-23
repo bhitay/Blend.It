@@ -167,7 +167,10 @@ await page.route('https://mock.supabase.co/**', async (route) => {
     saves.push('account');
     const b = req.postDataJSON();
     const row = Array.isArray(b) ? b[0] : b;
-    const id = row?.kind === 'real_estate' ? 'a-home2' : 'a-new';
+    // The first new apartment is a-home2 and the first new mortgage a-new; later ones are numbered.
+    const id = row?.kind === 'real_estate'
+      ? (accounts.some((a) => a.id === 'a-home2') ? `a-home${accounts.length}` : 'a-home2')
+      : row?.kind === 'mortgage' && accounts.some((a) => a.id === 'a-new') ? `a-mortgage${accounts.length}` : 'a-new';
     if (row?.kind === 'real_estate' || row?.kind === 'mortgage') {
       const liab = row.kind === 'mortgage';
       accounts.push({ ...base, ...row, id, balance: row.balance ?? null, signed_balance: liab ? -(row.balance ?? 0) : row.balance ?? null, balance_as_of: null, details: row.details ?? null });
@@ -505,6 +508,39 @@ await step('a new apartment: another apartment’s mortgage is not offered, and 
   if (accountPatches.some(([id, b]) => id === 'a-yoav' && b.details)) throw new Error("Yoav St.'s apartment was changed");
   if (!page.url().includes('a-home2')) throw new Error(`didn't go back to the apartment (${page.url()})`);
   await shot('view-property-with-mortgage');
+});
+
+
+await step('a mortgage from the "+" sheet asks which apartment, and offers only apartments without a mortgage', async () => {
+  // Two apartments without a mortgage; Yoav St. and Herzl St. already have one.
+  for (const [id, street] of [['a-ben', 'בן יהודה 4'], ['a-dizengoff', 'דיזנגוף 10']]) {
+    accounts.push({ ...base, id, kind: 'real_estate', institution: null, name: `דירה ברח׳ ${street.split(' ').slice(0, -1).join(' ')}`, owner_user_id: null, is_liability: false, balance: 1800000, signed_balance: 1800000, balance_as_of: '2026-11-01', details: { usage: 'residence', street, mortgage_account_ids: [] } });
+  }
+  docProducts = [{ ...docProducts[0], institution: 'לאומי', balance: 650000 }];
+  const before = accountPatches.length;
+  const savesBefore = saves.length;
+  await page.goto(`${BASE}/`);
+  await settle(1500);
+  await addFile('משכנתא', join(SHOTS, 'mortgage.pdf'));
+  await page.getByText('על איזו דירה המשכנתא?').last().waitFor({ timeout: 8000 });
+  await page.getByText(/נוסיף אותה כמשכנתא חדשה/).last().waitFor({ timeout: 3000 });
+  for (const taken of ['דירה ברח׳ יואב', 'דירה ברח׳ הרצל']) {
+    if (await page.getByText(taken, { exact: true }).locator('visible=true').count()) throw new Error(`"${taken}" already has a mortgage but is offered`);
+  }
+  await shot('view-mortgage-which-home');
+  // Two free apartments: nothing is chosen, so "yes" doesn't save yet.
+  await tap('כן, לשמור');
+  await settle(500);
+  if (saves.length !== savesBefore || accountPatches.length !== before) throw new Error('saved before choosing an apartment');
+  await page.getByText('בחרו לאיזו דירה המשכנתא').last().waitFor({ timeout: 3000 });
+  await tap('דירה ברח׳ דיזנגוף');
+  await tap('כן, לשמור');
+  await settle(1500);
+  const link = accountPatches.slice(before).findLast(([id, b]) => b.details?.mortgage_account_ids?.length);
+  if (!link || link[0] !== 'a-dizengoff') throw new Error(`not linked to Dizengoff: ${JSON.stringify(accountPatches.slice(before))}`);
+  if (link[1].details.mortgage_account_ids.length !== 1 || ['a-mortgage', 'a-new'].includes(link[1].details.mortgage_account_ids[0])) throw new Error(`linked the wrong mortgage: ${JSON.stringify(link[1].details.mortgage_account_ids)}`);
+  if (!page.url().includes('a-dizengoff')) throw new Error(`didn't open the apartment (${page.url()})`);
+  await shot('view-mortgage-on-home');
 });
 
 await browser.close();

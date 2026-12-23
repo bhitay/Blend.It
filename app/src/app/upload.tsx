@@ -48,6 +48,8 @@ import { isHarHabituach } from '@/lib/insurance';
 import { pickFile, setPendingInsuranceFile, takePendingUpload } from '@/lib/pendingImport';
 
 const NEW = '__new__';
+/** A mortgage's apartment that isn't in the app yet: its details are added after saving. */
+const NEW_HOME = '__new_home__';
 const JOINT = '__joint__';
 const MAX_PDF_BYTES = 3_000_000; // request bodies to the server are capped at ~4.5MB after base64
 
@@ -81,6 +83,8 @@ export default function UploadScreen() {
   const accountsRef = useRef<Account[]>([]);
   // The details (which account, whose) are open: after "no, fix it", or when there's nothing to confirm.
   const [fixing, setFixing] = useState(false);
+  /** Which apartment a mortgage in the report belongs to (a property id, or NEW_HOME). */
+  const [home, setHome] = useState<string | null>(null);
   const [imports, setImports] = useState<ImportRow[]>([]);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [modeChoice, setMode] = useState<Mode>('save');
@@ -229,6 +233,15 @@ export default function UploadScreen() {
       if (d.accountChoice !== NEW) taken.add(d.accountChoice);
       return { ...p, ...d, newName: [REPORT_LABELS[p.report.report_type], p.report.institution].filter(Boolean).join(' – ') };
     });
+    // The apartment: the one it was uploaded from, the one this mortgage is already on,
+    // or the only one without a mortgage. Otherwise it's chosen in the confirm card.
+    const mortgage = items.find((i) => i.kind === 'mortgage');
+    if (mortgage) {
+      const all = accountsRef.current;
+      const current = mortgage.accountChoice !== NEW ? propertyOfMortgage(all, mortgage.accountChoice) : null;
+      const free = freeHomes(all, mortgage.accountChoice);
+      setHome(params.propertyId && free.some((h) => h.id === params.propertyId) ? params.propertyId : current?.id ?? (free.length === 1 ? free[0].id : free.length === 0 ? NEW_HOME : null));
+    } else setHome(null);
     setStep({ kind: 'report', fileName, items, expectedFound: plan.expectedFound });
   }
 
@@ -405,6 +418,7 @@ export default function UploadScreen() {
     setError(null);
     const { items, fileName } = step;
     const chosen = items.filter((i) => i.include);
+    if (chosen.some((i) => i.kind === 'mortgage') && !home) return setError('בחרו לאיזו דירה המשכנתא');
     try {
       setStep({ kind: 'working', message: 'שומר…' });
       let mortgageToLink: string | null = null;
@@ -418,17 +432,30 @@ export default function UploadScreen() {
       const message = saved + (skipped ? `, ${skipped === 1 ? 'מוצר אחד דולג' : `${skipped} דולגו`}.` : '.');
       clearTarget();
       refreshDue();
-      if (mortgageToLink && params.propertyId) {
+      if (mortgageToLink && home && home !== NEW_HOME) {
         const all = await fetchAccounts(household.id);
-        const property = all.find((a) => a.id === params.propertyId && a.kind === 'real_estate');
-        // One property per mortgage: link it only if no other property has it.
-        if (property && !propertyOfMortgage(all, mortgageToLink)) {
-          await updateAccount(property.id, {
-            details: { ...(property.details ?? {}), mortgage_account_ids: [mortgageToLink] },
+        const property = all.find((a) => a.id === home && a.kind === 'real_estate');
+        const before = propertyOfMortgage(all, mortgageToLink);
+        // One mortgage per apartment, one apartment per mortgage.
+        const ok = !!property && freeHomes(all, mortgageToLink).some((h) => h.id === property.id);
+        if (ok && before?.id !== property!.id) {
+          if (before) {
+            await updateAccount(before.id, {
+              details: { ...(before.details ?? {}), mortgage_account_ids: (before.details?.mortgage_account_ids ?? []).filter((x) => x !== mortgageToLink) },
+            });
+          }
+          await updateAccount(property!.id, {
+            details: { ...(property!.details ?? {}), mortgage_account_ids: [mortgageToLink] },
           });
+        }
+        if (ok && property) {
           dismissPropertyPrompt(mortgageToLink);
           setStep({ kind: 'done', message });
-          router.replace({ pathname: '/account/[id]', params: { id: property.id } });
+          if (params.propertyId === property.id) router.replace({ pathname: '/account/[id]', params: { id: property.id } });
+          else {
+            await reload();
+            router.push({ pathname: '/account/[id]', params: { id: property.id } });
+          }
           return;
         }
       }
@@ -484,6 +511,12 @@ export default function UploadScreen() {
   /** Where it goes, in words: an existing account, or a new one of someone. */
   const target = (c: Choice) =>
     c.accountChoice === NEW ? `חשבון חדש${c.owner === JOINT ? ' משותף' : ` של ${ownerName(c.owner)}`}` : `לחשבון "${accounts.find((a) => a.id === c.accountChoice)?.name ?? ''}"`;
+  /** For a report: new (not in the app yet, whose) or an update of one already there. */
+  const reportTarget = (c: Choice & { kind: AccountKind | null }) => {
+    if (c.accountChoice !== NEW) return `נעדכן את "${accounts.find((a) => a.id === c.accountChoice)?.name ?? ''}" שכבר באפליקציה`;
+    const whose = c.owner === JOINT ? 'משותף/ת' : `של ${ownerName(c.owner)}`;
+    return c.kind === 'mortgage' ? `עוד אין אותה באפליקציה, אז נוסיף אותה כמשכנתא חדשה ${c.owner === JOINT ? 'משותפת' : whose}` : `עוד אין אותו באפליקציה, אז נוסיף אותו כמוצר חדש ${c.owner === JOINT ? 'משותף' : whose}`;
+  };
   /** The file names someone else than the person chosen in the "+" sheet. */
   const otherName = (detected: string | null) => {
     if (!chosenOwner || chosenOwner === JOINT || !detected) return null;
@@ -536,19 +569,45 @@ export default function UploadScreen() {
       chosen.length === 0
         ? null
         : `נראה כמו ${chosen
-            .map((i) => `${REPORT_LABELS[i.report.report_type]}${i.report.institution ? ` מ${i.report.institution}` : ''}${i.kind ? ` (${target(i)})` : ''}`)
+            .map((i) => `${REPORT_LABELS[i.report.report_type]}${i.report.institution ? ` מ${i.report.institution}` : ''}${i.kind ? `. ${reportTarget(i)}` : ''}`)
             .join('; ')}. נכון?`;
+    const mortgage = chosen.find((i) => i.kind === 'mortgage');
+    const homes = mortgage ? freeHomes(accounts, mortgage.accountChoice) : [];
+    const homeName = homes.find((h) => h.id === home)?.name;
     const other = chosen.map((i) => otherName(i.report.owner_name)).find(Boolean) ?? null;
     return (
       <Screen>
         {sentence ? (
           <ConfirmCard
             sentence={sentence}
-            warning={other ? `בדוח מופיע השם ${other}. אם הדוח שלו או שלה, לחצו "לא, לתקן".` : null}
+            warning={
+              other
+                ? `בדוח מופיע השם ${other}. אם הדוח שלו או שלה, לחצו "לא, לתקן".`
+                : mortgage && !home
+                  ? 'בחרו לאיזו דירה המשכנתא, ואז "כן, לשמור".'
+                  : null
+            }
             fixing={fixing}
-            onYes={confirmReport}
+            onYes={() => (mortgage && !home ? setError('בחרו לאיזו דירה המשכנתא') : confirmReport())}
             onFix={() => setFixing(true)}
-          />
+          >
+            {mortgage ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontWeight: '600' }}>על איזו דירה המשכנתא?</Text>
+                <Chips
+                  options={[...homes.map((h) => ({ id: h.id, label: h.name })), { id: NEW_HOME, label: homes.length ? 'דירה אחרת (נוסיף אותה)' : 'הדירה (נוסיף את פרטיה אחרי השמירה)' }]}
+                  value={home}
+                  onChange={(v) => {
+                    setHome(v);
+                    setError(null);
+                  }}
+                />
+                <Text style={[styles.muted, { fontSize: 13 }]}>
+                  {home === NEW_HOME ? 'אחרי השמירה נפתח טופס קצר לפרטי הדירה.' : homeName ? `המשכנתא תקושר ל${homeName}.` : 'מוצגות רק דירות שעוד אין להן משכנתא.'}
+                </Text>
+              </View>
+            ) : null}
+          </ConfirmCard>
         ) : null}
         {expectedLabel && !step.expectedFound ? (
           <Notice tone="warning">{`ביקשת להעלות ${expectedLabel}, אבל לא מצאנו ${expectedLabel} בדוח. אולי זה דוח אחר?`}</Notice>
@@ -798,6 +857,16 @@ function ReportSummary({ report }: { report: DocumentReport }) {
 
 type Choice = { accountChoice: string; owner: string; newName: string };
 
+/** Apartments a mortgage can go on: those without one, and the one it's already on. */
+function freeHomes(all: Account[], mortgageId: string) {
+  return all.filter(
+    (a) =>
+      a.kind === 'real_estate' &&
+      !a.archived &&
+      (a.details?.mortgage_account_ids ?? []).filter((m) => m !== mortgageId && all.some((x) => x.id === m && !x.archived)).length === 0,
+  );
+}
+
 /** Which account the upload goes to: an existing one of this kind, or a new one (name + whose). */
 function AccountPicker({
   kind,
@@ -843,12 +912,15 @@ function ConfirmCard({
   fixing,
   onYes,
   onFix,
+  children,
 }: {
   sentence: string;
   warning: string | null;
   fixing: boolean;
   onYes: () => void;
   onFix: () => void;
+  /** A question to answer before "yes" (a mortgage's apartment). */
+  children?: React.ReactNode;
 }) {
   return (
     <Card style={{ gap: 12, backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }}>
@@ -857,6 +929,7 @@ function ConfirmCard({
         <PrivateText style={{ flex: 1, fontSize: 17, lineHeight: 25, fontWeight: '600' }}>{sentence}</PrivateText>
       </View>
       {warning ? <Text style={{ color: colors.warning, fontSize: 14 }}>{warning}</Text> : null}
+      {children}
       {fixing ? null : (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
