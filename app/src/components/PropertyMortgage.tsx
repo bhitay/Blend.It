@@ -7,10 +7,12 @@ import { Pressable, View } from 'react-native';
 import type { Account } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { figuresLine } from './ReportFigures';
+import { useState } from 'react';
+import { pickFile, setPendingUpload } from '@/lib/pendingImport';
 import { propertyMetrics, unlinkedMortgages } from '@/lib/property';
 import { OwnerBadge, OwnerStripe } from './Owner';
 import { PrivateText } from './PrivateText';
-import { Card, colors, Text, styles } from './ui';
+import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 
 /** How much of the property is yours (equity) and how much is the bank's (mortgage). */
 export function EquityBar({ value, mortgage }: { value: number | null; mortgage: number }) {
@@ -84,24 +86,52 @@ export function MortgageRow({ mortgage }: { mortgage: Account }) {
 export function PropertyMortgages({ property, accounts }: { property: Account; accounts: Account[] }) {
   const ids = property.details?.mortgage_account_ids ?? [];
   const linked = accounts.filter((a) => ids.includes(a.id));
-  if (linked.length === 0) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push({ pathname: '/property', params: { id: property.id } })}
-        style={[styles.row, { justifyContent: 'flex-start', gap: 6 }]}
-      >
-        <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-        <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>יש משכנתא על הדירה? קישור</Text>
-      </Pressable>
-    );
-  }
+  if (linked.length === 0) return <AddMortgage property={property} accounts={accounts} />;
   return (
     <View style={{ gap: 8 }}>
       <Text style={[styles.sectionTitle, { marginTop: 0 }]}>{linked.length === 1 ? 'משכנתא על הדירה' : 'משכנתאות על הדירה'}</Text>
       {linked.map((m) => (
         <MortgageRow key={m.id} mortgage={m} />
       ))}
+    </View>
+  );
+}
+
+/** A property without a mortgage: upload its report, or link one already uploaded (and free). */
+function AddMortgage({ property, accounts }: { property: Account; accounts: Account[] }) {
+  const [error, setError] = useState<string | null>(null);
+  const free = unlinkedMortgages(accounts);
+
+  async function upload() {
+    setError(null);
+    try {
+      const file = await pickFile(); // straight from the tap: browsers allow the chooser only then
+      if (!file) return;
+      setPendingUpload(file);
+      router.push({
+        pathname: '/upload',
+        params: { kind: 'mortgage', propertyId: property.id, owner: property.owner_user_id ?? '__joint__' },
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ fontWeight: '700' }}>יש משכנתא על הדירה?</Text>
+      <Text style={[styles.muted, { fontSize: 13 }]}>מעלים את דוח המשכנתא מהבנק, והיא תקושר לדירה הזאת.</Text>
+      <Button title="העלאת דוח משכנתא" onPress={upload} />
+      {free.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/property', params: { id: property.id } })}
+          style={[styles.row, { justifyContent: 'center', gap: 6, paddingVertical: 4 }]}
+        >
+          <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>או קישור משכנתא שכבר הועלתה</Text>
+        </Pressable>
+      ) : null}
+      <ErrorText>{error}</ErrorText>
     </View>
   );
 }

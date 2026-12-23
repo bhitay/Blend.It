@@ -6,7 +6,7 @@ import { Button, Card, Chips, colors, ErrorText, Field, Loading, Screen, Section
 import { createAccount, fetchAccount, fetchAccounts, setBalance, updateAccount, type Account, type PropertyDetails } from '@/lib/api';
 import { formatMoney, parseAmount } from '@/lib/format';
 import { dismissPropertyPrompt } from '@/lib/propertyPrompt';
-import { isAutoPropertyName, propertyName } from '@/lib/property';
+import { isAutoPropertyName, propertyName, propertyOfMortgage } from '@/lib/property';
 import { useHousehold } from '@/lib/session';
 
 const JOINT = '__joint__';
@@ -48,7 +48,10 @@ export default function PropertyScreen() {
   useEffect(() => {
     (async () => {
       const all = await fetchAccounts(household.id);
-      setMortgages(all.filter((a) => a.kind === 'mortgage'));
+      // A mortgage belongs to one property: only those free, or already on this one.
+      setMortgages(
+        all.filter((a) => a.kind === 'mortgage' && !a.archived && (!propertyOfMortgage(all, a.id) || propertyOfMortgage(all, a.id)?.id === id)),
+      );
       if (id) {
         const a = await fetchAccount(id);
         if (!a) return;
@@ -102,7 +105,7 @@ export default function PropertyScreen() {
       purchase_year: numbers.purchaseYear,
       monthly_rent: investment ? numbers.rent : null,
       monthly_expenses: investment ? numbers.expenses : null,
-      mortgage_account_ids: linked,
+      mortgage_account_ids: linked.filter((m) => mortgages!.some((x) => x.id === m)),
     };
     const name = propertyName(details);
     setBusy(true);
@@ -206,9 +209,10 @@ export default function PropertyScreen() {
         onChange={setOwner}
       />
 
+      <SectionTitle>משכנתא על הנכס</SectionTitle>
       {mortgages.length > 0 ? (
         <>
-          <SectionTitle>משכנתא על הנכס</SectionTitle>
+          <Text style={[styles.muted, { fontSize: 13 }]}>משכנתא שכבר הועלתה ועוד לא שייכת לדירה אחרת:</Text>
           <View style={styles.chips}>
             {mortgages.map((m) => {
               const on = linked.includes(m.id);
@@ -217,7 +221,7 @@ export default function PropertyScreen() {
                   key={m.id}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
-                  onPress={() => setLinked((l) => (on ? l.filter((x) => x !== m.id) : [...l, m.id]))}
+                  onPress={() => setLinked(on ? [] : [m.id])}
                   style={[styles.chip, on && styles.chipActive]}
                 >
                   <PrivateText style={[styles.chipText, on && { color: colors.onPrimary }]}>
@@ -228,6 +232,9 @@ export default function PropertyScreen() {
             })}
           </View>
         </>
+      ) : null}
+      {linked.length === 0 ? (
+        <Text style={[styles.muted, { fontSize: 13 }]}>יש משכנתא חדשה? אחרי השמירה אפשר להעלות את דוח המשכנתא מדף הדירה.</Text>
       ) : null}
 
       <ErrorText>{error}</ErrorText>

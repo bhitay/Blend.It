@@ -87,10 +87,14 @@ page.on('console', (m) => {
 let tableRows = null;
 /** When set, the AI "maps" the card file (to test the confirm card); otherwise mapping fails. */
 let cardMapping = null;
+/** When set, the products the AI "finds" in a PDF report. */
+let docProducts = null;
+/** PATCHes to accounts: [id, body]. */
+const accountPatches = [];
 await page.route('**/api/analyze', (route) => {
   const body = route.request().postDataJSON();
   if (body.task === 'table') tableRows = body.rows;
-  const out = body.task === 'categorize' ? { items: [] } : body.task === 'advise' ? advice : body.task === 'table' ? cardMapping : { products: [] };
+  const out = body.task === 'categorize' ? { items: [] } : body.task === 'advise' ? advice : body.task === 'table' ? cardMapping : { products: docProducts ?? [] };
   if (!out) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'not mocked' }) });
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
 });
@@ -161,8 +165,23 @@ await page.route('https://mock.supabase.co/**', async (route) => {
   }
   if (p === '/rest/v1/accounts' && req.method() === 'POST') {
     saves.push('account');
-    return one ? json({ id: 'a-new' }, 201) : json([{ id: 'a-new' }], 201);
+    const b = req.postDataJSON();
+    const row = Array.isArray(b) ? b[0] : b;
+    const id = row?.kind === 'real_estate' ? 'a-home2' : 'a-new';
+    if (row?.kind === 'real_estate' || row?.kind === 'mortgage') {
+      const liab = row.kind === 'mortgage';
+      accounts.push({ ...base, ...row, id, balance: row.balance ?? null, signed_balance: liab ? -(row.balance ?? 0) : row.balance ?? null, balance_as_of: null, details: row.details ?? null });
+    }
+    return one ? json({ id }, 201) : json([{ id }], 201);
   }
+  if (p === '/rest/v1/accounts' && req.method() === 'PATCH') {
+    const body = req.postDataJSON();
+    accountPatches.push([eq('id'), body]);
+    const a = accounts.find((x) => x.id === eq('id'));
+    if (a) Object.assign(a, body);
+    return json([]);
+  }
+  if (p === '/rest/v1/accounts' && req.method() === 'GET') return rows(accounts.filter((a) => !eq('id') || a.id === eq('id')));
   if (p === '/rest/v1/rpc/list_join_requests') return json([]);
   return one ? json(null) : json([]);
 });
@@ -444,7 +463,52 @@ await step('future plans: from the menu, and a card on home', async () => {
   await shot('view-home-plans');
 });
 
+
+await step('a new apartment: another apartment’s mortgage is not offered, and its mortgage report is uploaded from its page', async () => {
+  // Yoav St. already has the existing mortgage.
+  accounts.push({ ...base, id: 'a-yoav', kind: 'real_estate', institution: null, name: 'דירה ברח׳ יואב', owner_user_id: null, is_liability: false, balance: 2000000, signed_balance: 2000000, balance_as_of: '2026-11-01', details: { usage: 'residence', street: 'יואב 5', mortgage_account_ids: ['a-mortgage'] } });
+  await page.goto(`${BASE}/`);
+  await settle(1500);
+  await page.locator('[aria-label="הוספה"]:visible').last().click();
+  await settle(600);
+  await tap('דירה');
+  await tap('המשך');
+  await settle(900);
+  if (!page.url().includes('/property')) throw new Error(`the property screen didn't open (${page.url()})`);
+  const offered = await page.getByText(/משכנתא · /).count();
+  if (offered) throw new Error("Yoav St.'s mortgage is offered for the new apartment");
+  await page.getByText('יש משכנתא חדשה?').last().waitFor({ timeout: 3000 });
+  const inputs = page.locator('input:visible');
+  await inputs.nth(0).fill('1500000'); // value
+  await inputs.nth(1).fill('הרצל 3');
+  await inputs.nth(2).fill('חיפה');
+  await shot('view-property-new');
+  await tap('שמירה');
+  await settle(1200);
+  if (!page.url().includes('a-home2')) throw new Error(`didn't land on the new apartment (${page.url()})`);
+  await page.getByText('יש משכנתא על הדירה?').last().waitFor({ timeout: 5000 });
+  await shot('view-property-add-mortgage');
+  // A mortgage at the same bank as Yoav's: must become a new account, linked to this apartment.
+  docProducts = [{ report_type: 'mortgage', institution: 'מזרחי טפחות', product_name: 'משכנתא', owner_name: null, account_hint: null, as_of: '2026-12-01', balance: 800000, monthly_deposit: null, return_ytd_pct: null, return_12m_pct: null, fee_balance_pct: null, fee_deposit_pct: null, fund_avg_fee_balance_pct: null, liquidity_date: null, monthly_payment: 4200, end_date: '2050-01-01', tracks: [], highlights: [] }];
+  const chooser = page.waitForEvent('filechooser');
+  await tap('העלאת דוח משכנתא');
+  const pdf = join(SHOTS, 'mortgage.pdf');
+  writeFileSync(pdf, '%PDF-1.4\n%mock\n');
+  await (await chooser).setFiles(pdf);
+  await page.getByText('כן, לשמור').last().waitFor({ timeout: 8000 });
+  await shot('view-mortgage-confirm');
+  await tap('כן, לשמור');
+  await settle(1500);
+  const link = accountPatches.findLast(([id, b]) => id === 'a-home2' && b.details?.mortgage_account_ids?.length);
+  if (!link) throw new Error(`the mortgage wasn't linked to the new apartment (${JSON.stringify(accountPatches.map(([id]) => id))})`);
+  if (JSON.stringify(link[1].details.mortgage_account_ids) !== '["a-new"]') throw new Error(`linked the wrong mortgage: ${JSON.stringify(link[1].details.mortgage_account_ids)}`);
+  if (accountPatches.some(([id, b]) => id === 'a-yoav' && b.details)) throw new Error("Yoav St.'s apartment was changed");
+  if (!page.url().includes('a-home2')) throw new Error(`didn't go back to the apartment (${page.url()})`);
+  await shot('view-property-with-mortgage');
+});
+
 await browser.close();
+
 if (problems.length) {
   console.log(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
   process.exit(1);
