@@ -14,7 +14,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerTitleAlign: 'center',
         headerStyle: { backgroundColor: colors.bg },
-        headerTitleStyle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, color: colors.text },
+        headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.bg },
         headerRight: () => <PrivacyToggle />,

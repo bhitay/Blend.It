@@ -55,7 +55,7 @@ export default function Settings() {
       <SectionTitle>כללי</SectionTitle>
       <Rows
         rows={[
-          { icon: 'people-outline', title: 'משק הבית', subtitle: `${household.name} · ${members.length === 1 ? 'חבר אחד' : `${members.length} חברים`} · צבעים והוספת חבר`, href: '/settings/household' },
+          { icon: 'people-outline', title: 'משק הבית', subtitle: `${household.name}, ${members.length === 1 ? 'חבר אחד' : `${members.length} חברים`}, צבעים והוספת חבר`, href: '/settings/household' },
           { icon: 'mail-outline', title: 'התראות במייל', subtitle: me?.email_reminders ? 'פעיל: מייל כשיש דוח חדש להעלאה' : 'כבוי', href: '/settings/notifications' },
           {
             icon: 'calendar-outline',

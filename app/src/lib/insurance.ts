@@ -205,7 +205,7 @@ export function parseHarHabituach(rows: string[][]): ParsedPolicy[] {
       insuredKey: id || 'unknown',
       type,
       insurer: shortInsurer(insurer),
-      product: clean([sub, productType].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')).slice(0, 120) || null,
+      product: clean([sub, productType].filter((x, i, a) => x && a.indexOf(x) === i).join(', ')).slice(0, 120) || null,
       premium: premium == null ? null : Math.abs(premium),
       premium_period: yearly ? 'yearly' : 'monthly',
       start_date: start,

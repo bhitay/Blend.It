@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
-import { colors, display, Loading, ErrorText, styles, Text } from '@/components/ui';
+import { colors, display, isDark, Loading, ErrorText, styles, Text } from '@/components/ui';
 import { institutionLabel, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { setHiddenKinds, type Account, type Member } from '@/lib/api';
 import { buildCatalog, type CatalogGroup, type CatalogKind } from '@/lib/catalog';
@@ -147,9 +147,9 @@ function GroupCard({
     <View
       style={{
         backgroundColor: colors.card,
-        borderRadius: 12,
+        borderRadius: 16,
         overflow: 'hidden',
-        borderWidth: 1,
+        borderWidth: isDark() ? 1 : 0,
         borderColor: colors.border,
       }}
     >
@@ -361,7 +361,7 @@ function AccountRow({ a, accounts, unlinked }: { a: Account; accounts: Account[]
           {unlinked ? <Ionicons name="warning" size={16} color={colors.warning} accessibilityLabel="לא הוזנו פרטי הדירה" /> : null}
         </View>
         {property || a.institution ? (
-          <Text style={styles.muted}>{[property ? `על ${property.name}` : null, institutionLabel(a.institution)].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.muted}>{[property ? `על ${property.name}` : null, institutionLabel(a.institution)].filter(Boolean).join(', ')}</Text>
         ) : null}
         {flagged ? (
           <Text style={{ fontSize: 12, fontWeight: '600', color: flagged.status === 'due' ? DUE_COLORS.due.dot : colors.warning }}>{dueLine(flagged)}</Text>

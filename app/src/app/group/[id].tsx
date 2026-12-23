@@ -37,7 +37,7 @@ export default function GroupScreen() {
               ? [
                   (() => { const n = items.filter((a) => a.kind === 'real_estate').length; return n === 0 ? null : n === 1 ? 'דירה אחת' : `${n} דירות`; })(),
                   (() => { const n = items.filter((a) => a.kind === 'mortgage').length; return n === 0 ? null : n === 1 ? 'משכנתא אחת' : `${n} משכנתאות`; })(),
-                ].filter(Boolean).join(' · ')
+                ].filter(Boolean).join(', ')
               : items.length === 1 ? 'חשבון אחד' : `${items.length} חשבונות`}
           </Text>
         </Card>
@@ -59,7 +59,7 @@ export default function GroupScreen() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ fontWeight: '700', fontSize: 17 }}>{a.name}</Text>
                     <Text style={styles.muted}>
-                      {[KINDS[a.kind].label, institutionLabel(a.institution)].filter(Boolean).join(' · ')}
+                      {[KINDS[a.kind].label, institutionLabel(a.institution)].filter(Boolean).join(', ')}
                     </Text>
                     <OwnerBadge ownerUserId={a.owner_user_id} />
                   </View>

@@ -12,14 +12,14 @@ export function figuresLine(d: AccountDetails | null): string | null {
   if (!d) return null;
   if (d.usage) {
     const parts = [d.usage === 'investment' ? 'השקעה' : 'מגורים', d.city ?? null, d.monthly_rent != null ? `שכירות ${formatMoney(d.monthly_rent)}` : null];
-    return parts.filter(Boolean).join(' · ');
+    return parts.filter(Boolean).join(', ');
   }
   const parts = [
     d.return_12m_pct != null ? `תשואה 12 ח׳ ${d.return_12m_pct}%` : d.return_ytd_pct != null ? `תשואה מתחילת השנה ${d.return_ytd_pct}%` : null,
     d.fee_balance_pct != null ? `דמי ניהול ${d.fee_balance_pct}%` : null,
     d.monthly_payment != null ? `החזר חודשי ${formatMoney(d.monthly_payment)}` : null,
   ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : null;
+  return parts.length ? parts.join(', ') : null;
 }
 
 /** Every figure from the account's latest report. */
@@ -57,7 +57,7 @@ export function ReportFigures({ account }: { account: Account }) {
           <Text style={[styles.muted, { fontSize: 13 }]}>
             {[t.interest_rate_pct != null ? `ריבית ${t.interest_rate_pct}%` : null, t.indexation, t.end_date ? `עד ${formatDate(t.end_date)}` : null]
               .filter(Boolean)
-              .join(' · ')}
+              .join(', ')}
           </Text>
         </View>
       ))}

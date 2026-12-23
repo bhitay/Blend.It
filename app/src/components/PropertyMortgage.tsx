@@ -71,7 +71,7 @@ export function MortgageRow({ mortgage }: { mortgage: Account }) {
           {mortgage.balance == null ? '—' : formatMoney(-Math.abs(mortgage.balance))}
         </PrivateText>
       </View>
-      {facts.length ? <PrivateText style={[styles.muted, { fontSize: 13 }]}>{facts.join(' · ')}</PrivateText> : null}
+      {facts.length ? <PrivateText style={[styles.muted, { fontSize: 13 }]}>{facts.join(', ')}</PrivateText> : null}
       <View style={[styles.row, { justifyContent: 'flex-end', gap: 4 }]}>
         <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>פרטי המשכנתא</Text>
         <Ionicons name="chevron-back" size={16} color={colors.primary} />

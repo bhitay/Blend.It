@@ -15,87 +15,97 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-// "Paper and ink": warm off-white paper, near-black ink, one deep green for money and actions,
-// muted earthy tones for status. Lines instead of tinted fills wherever possible.
+// Cool "mist" canvas with plain white surfaces, near-black ink, and one deep pine green that
+// carries the money: actions, and the net-worth panel on Home (the one bold element).
+// Status colors are clear but not loud. Surfaces are flat: no shadows, few borders.
 const lightColors = {
-  bg: '#F5F2EC',
-  card: '#FFFDF9',
-  text: '#1C1B18',
-  muted: '#76706A',
-  border: '#E4DED3',
-  primary: '#1F4D3A',
-  primarySoft: '#E6EDE7',
+  bg: '#F2F4F3',
+  card: '#FFFFFF',
+  text: '#14181B',
+  muted: '#68707A',
+  border: '#E3E7E5',
+  primary: '#12564A',
+  primarySoft: '#E2EEEA',
   /** Text and icons on a primary-colored background. */
-  onPrimary: '#FFFDF9',
-  positive: '#2E6B40',
-  negative: '#A2381F',
-  warning: '#94590F',
+  onPrimary: '#FFFFFF',
+  /** The net-worth panel on Home, and what's on it. */
+  hero: '#12564A',
+  onHero: '#FFFFFF',
+  onHeroMuted: '#B7DCD2',
+  onHeroNegative: '#FFC2B5',
+  positive: '#16794A',
+  negative: '#C23B22',
+  warning: '#A3580B',
   /** Small boxes (recent activity, panels) and their dividers. */
-  subtle: '#F0ECE4',
-  subtleStrong: '#E9E4DA',
-  divider: '#D8D1C5',
+  subtle: '#F2F4F3',
+  subtleStrong: '#EBEFED',
+  divider: '#DCE1DF',
   /** Sub-headers inside cards. */
-  subheaderBg: '#F9F6F0',
-  subheaderText: '#5B564F',
-  secondaryText: '#3C3934',
-  dashed: '#B3ACA1',
-  warnBg: '#FAF2E2',
-  warnBorder: '#E8D2A6',
-  warnDot: '#C48A2C',
-  goodBg: '#EDF3EC',
-  goodBorder: '#C6D8C4',
+  subheaderBg: '#F7F9F8',
+  subheaderText: '#4B535C',
+  secondaryText: '#343B42',
+  dashed: '#A3ABB3',
+  warnBg: '#FDF4E6',
+  warnBorder: '#F0D7AE',
+  warnDot: '#E0902B',
+  goodBg: '#E8F5EE',
+  goodBorder: '#BFE2CD',
   /** "Good to know" insights: blue, so they don't look like the green "what's good" ones. */
-  info: '#2C5A84',
-  infoBg: '#EBF0F5',
-  dangerBg: '#F8ECE7',
-  dangerBorder: '#E9C8BD',
+  info: '#2457A6',
+  infoBg: '#EAF1FB',
+  dangerBg: '#FCEDEA',
+  dangerBorder: '#F3C9C0',
   /** Mortgage rows inside a property, and the bank's share of a property. */
-  mortgageBg: '#F8EFEB',
-  mortgagePressed: '#F2E3DD',
-  mortgageLine: '#E8D2C9',
-  bank: '#D9AFA2',
+  mortgageBg: '#FBF1EF',
+  mortgagePressed: '#F6E3DF',
+  mortgageLine: '#EFD3CC',
+  bank: '#E2ADA2',
   /** De-emphasized bars (past months, variable spending). */
-  barDim: '#CBD6CC',
-  barSoft: '#86A58F',
-  shadow: '#2A2117',
+  barDim: '#C5DDD6',
+  barSoft: '#6FAE9D',
+  shadow: '#0B1F1A',
 };
 
 export type Palette = typeof lightColors;
 
 const darkColors: Palette = {
-  bg: '#141311',
-  card: '#1C1B18',
-  text: '#ECE7DE',
-  muted: '#A29B91',
-  border: '#2F2C27',
-  primary: '#8FC1A0',
-  primarySoft: '#1E2C24',
-  onPrimary: '#10170F',
-  positive: '#8FC79C',
-  negative: '#E58B74',
-  warning: '#DDAE63',
-  subtle: '#22201C',
-  subtleStrong: '#272520',
-  divider: '#3A3631',
-  subheaderBg: '#201E1B',
-  subheaderText: '#BCB4A9',
-  secondaryText: '#D5CFC5',
-  dashed: '#6A645B',
-  warnBg: '#2A2316',
-  warnBorder: '#55452A',
-  warnDot: '#DDAE63',
-  goodBg: '#18261C',
-  goodBorder: '#2F4A36',
-  info: '#8DB6DC',
-  infoBg: '#18222C',
-  dangerBg: '#2C1A15',
-  dangerBorder: '#583027',
-  mortgageBg: '#251B18',
-  mortgagePressed: '#2F221E',
-  mortgageLine: '#4A322B',
-  bank: '#8E5C4E',
-  barDim: '#2C4234',
-  barSoft: '#4F7A5E',
+  bg: '#0F1312',
+  card: '#181D1C',
+  text: '#E8ECEA',
+  muted: '#9AA3A0',
+  border: '#27302D',
+  primary: '#5FC4AC',
+  primarySoft: '#16302A',
+  onPrimary: '#06201A',
+  hero: '#123F36',
+  onHero: '#F2FBF8',
+  onHeroMuted: '#9ED0C3',
+  onHeroNegative: '#FFB4A4',
+  positive: '#5BCB8E',
+  negative: '#F2836C',
+  warning: '#E9AE5B',
+  subtle: '#1C2221',
+  subtleStrong: '#212827',
+  divider: '#313A37',
+  subheaderBg: '#1B2120',
+  subheaderText: '#B6BFBC',
+  secondaryText: '#D2D9D6',
+  dashed: '#5E6865',
+  warnBg: '#2A2214',
+  warnBorder: '#56441F',
+  warnDot: '#E9AE5B',
+  goodBg: '#132A1F',
+  goodBorder: '#245238',
+  info: '#86B4F0',
+  infoBg: '#142238',
+  dangerBg: '#2E1813',
+  dangerBorder: '#5C2C22',
+  mortgageBg: '#26191A',
+  mortgagePressed: '#30201F',
+  mortgageLine: '#4D312C',
+  bank: '#9A5A4D',
+  barDim: '#24453D',
+  barSoft: '#3F8A77',
   shadow: '#000000',
 };
 
@@ -115,16 +125,17 @@ export function applyPalette(on: boolean) {
 }
 
 /**
- * Typefaces (web; served from /fonts, see scripts/pwa.mjs). Assistant for all text, Frank Ruhl
- * Libre for screen titles and large amounts. Native builds use the system font.
+ * Typefaces (web; served from /fonts, see scripts/pwa.mjs). Assistant for text, Rubik for screen
+ * titles, headings and amounts (with even-width digits, so figures line up). Native builds use
+ * the system font.
  */
 export const fonts = {
   body: Platform.OS === 'web' ? "Assistant, 'Segoe UI', system-ui, sans-serif" : undefined,
-  display: Platform.OS === 'web' ? "'Frank Ruhl Libre', Georgia, serif" : undefined,
+  display: Platform.OS === 'web' ? "Rubik, Assistant, system-ui, sans-serif" : undefined,
 };
 
-/** Style for titles and large amounts: the display face. */
-export const display = { fontFamily: fonts.display, fontWeight: '700' as const, letterSpacing: -0.2 };
+/** Style for titles, headings and amounts: the display face. */
+export const display = { fontFamily: fonts.display, fontWeight: '600' as const, fontVariant: ['tabular-nums' as const] };
 
 /** App text. Alignment follows the RTL layout direction (see app/_layout.tsx). */
 export function Text({ style, ...rest }: TextProps) {
@@ -262,14 +273,14 @@ const makeStyles = () => ({
   screenContent: { padding: 16, paddingBottom: 104, gap: 16 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: dark ? StyleSheet.hairlineWidth : 0,
     borderColor: colors.border,
   },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.subheaderText, marginTop: 6, letterSpacing: 0.3 },
-  button: { height: 50, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  sectionTitle: { fontSize: 18, fontFamily: fonts.display, fontWeight: '600', color: colors.text, marginTop: 8 },
+  button: { height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   buttonText: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   label: { fontSize: 14, fontWeight: '600' },
   hint: { fontSize: 13, color: colors.muted },
@@ -294,7 +305,7 @@ const makeStyles = () => ({
     backgroundColor: colors.card,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, color: colors.text },
+  chipText: { fontSize: 15, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   muted: { color: colors.muted, fontSize: 14 },
 }) as const;
