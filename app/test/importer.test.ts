@@ -170,3 +170,12 @@ test('".xls" that is really UTF-16 text (tab-separated or HTML) reads with Hebre
   );
   assert.deepEqual(html.rows[1], ['01/11/2026', 'שופרסל', '-120']);
 });
+
+test('Excel date serials match the spreadsheet library, without loading it at startup', () => {
+  for (let serial = 32874; serial <= 47848; serial += 37) {
+    const d = XLSX.SSF.parse_date_code(serial);
+    const expected = `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+    assert.equal(parseDate(String(serial), 'DMY'), expected, `serial ${serial}`);
+    assert.equal(parseDate(`${serial}.75`, 'DMY'), expected, `serial ${serial} with a time`);
+  }
+});

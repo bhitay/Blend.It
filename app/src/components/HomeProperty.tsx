@@ -8,7 +8,7 @@ import { equityProgress, HEBREW_MONTHS_FULL } from '@/lib/dashboard';
 import { formatMoney, todayISO } from '@/lib/format';
 import { EquityBar } from './PropertyMortgage';
 import { PrivateText } from './PrivateText';
-import { Card, colors, Text, styles } from './ui';
+import { Card, colors, display, styles, Text } from './ui';
 
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatMoney(Math.abs(n))}`;
 
@@ -43,7 +43,7 @@ export function PropertyEquityCards({ accounts, snapshots }: { accounts: Account
                 <Ionicons name="chevron-back" size={18} color={colors.muted} />
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                <Text style={{ fontSize: 30, fontWeight: '800', color: colors.primary }}>{`${Math.round(e.share * 100)}%`}</Text>
+                <Text style={{ fontSize: 30, ...display, color: colors.primary }}>{`${Math.round(e.share * 100)}%`}</Text>
                 <Text style={{ color: colors.muted }}>{e.mortgage > 0 ? 'מהדירה כבר שלכם' : 'מהדירה שלכם, בלי משכנתא'}</Text>
               </View>
               <EquityBar value={e.value} mortgage={e.mortgage} />

@@ -20,8 +20,8 @@ export function splitMoney(text: string): TextPart[] {
 
 /**
  * What a hidden amount renders as: the currency symbol stays, the number (and its
- * sign) becomes a fixed "*****", so neither the value nor its size is shown.
+ * sign) becomes a fixed "••••", so neither the value nor its size is shown.
  */
 export function placeholderFor(amount: string): string {
-  return amount.replace(/[\u200e\u200f]*-?[\u200e\u200f]*\d[\d,]*(?:\.\d+)?/, '*****');
+  return amount.replace(/[\u200e\u200f]*-?[\u200e\u200f]*\d[\d,]*(?:\.\d+)?/, '••••');
 }

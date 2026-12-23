@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, colors, ErrorText, Field, Screen, Text, styles } from '@/components/ui';
+import { Button, Card, colors, display, Field, ErrorText, Screen, styles, Text } from '@/components/ui';
 import { verifySignIn } from '@/lib/mfa';
 import { supabase } from '@/lib/supabase';
 
@@ -26,7 +26,7 @@ export default function MfaVerify() {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={{ marginTop: 48, marginBottom: 8, gap: 6 }}>
-        <Text style={{ fontSize: 28, fontWeight: '800', color: colors.primary, alignSelf: 'flex-start' }}>BlendIt</Text>
+        <Text style={{ fontSize: 32, ...display, color: colors.primary, alignSelf: 'flex-start' }}>BlendIt</Text>
         <Text style={styles.muted}>אימות דו-שלבי</Text>
       </View>
       <Card>

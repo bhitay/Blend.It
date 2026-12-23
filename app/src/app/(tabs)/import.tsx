@@ -41,6 +41,8 @@ import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { spendingDigest, type Advice, type SpendingDigest } from '@/lib/quickInsights';
 import { useDueReports } from '@/lib/dueReports';
 import { useHousehold } from '@/lib/session';
+import { isHarHabituach } from '@/lib/insurance';
+import { setPendingInsuranceFile } from '@/lib/pendingImport';
 
 const NEW = '__new__';
 const JOINT = '__joint__';
@@ -133,6 +135,11 @@ export default function ImportScreen() {
       else await handleSheet(fileName, data);
     } catch (e) {
       setStep({ kind: 'idle' });
+      if (e instanceof IsInsuranceFile) {
+        setPendingInsuranceFile(e.fileName, e.rows);
+        router.push('/insurance/import');
+        return;
+      }
       setError((e as Error).message);
     }
   }
@@ -239,6 +246,9 @@ export default function ImportScreen() {
   async function readTransactions(fileName: string, data: ArrayBuffer) {
     const sheets = await readSpreadsheet(data);
     if (sheets.length === 0) throw new Error('לא נמצאו נתונים בקובץ');
+    // A "הר הביטוח" export: recognized here, so it never goes to the AI. On to the insurance import.
+    const har = sheets.find((s) => isHarHabituach(s.rows));
+    if (har) throw new IsInsuranceFile(fileName, har.rows);
     setStep({ kind: 'working', message: 'מזהה את מבנה הקובץ…' });
 
     // Each sheet is mapped separately (e.g. Max: domestic and foreign transactions).
@@ -260,7 +270,7 @@ export default function ImportScreen() {
       if (err && 'error' in err) throw new Error(err.error);
       const type = analyzed[0]?.mapping?.source_type;
       if (type === 'investments') throw new SheetIsReport();
-      if (type === 'insurance_list') throw new Error('זה קובץ ביטוחים מהר הביטוח. ניתוח ביטוחים יגיע בשלב הבא.');
+      if (type === 'insurance_list') throw new Error('זה נראה כמו קובץ ביטוחים. ביטוחים מעלים במסך הביטוחים (חשבונות ← ביטוחים).');
       throw new Error('לא הצלחתי לזהות תנועות בקובץ. אם זה ייצוא מהבנק או מחברת האשראי, שלחו לי דוגמה ואוסיף תמיכה.');
     }
 
@@ -517,7 +527,7 @@ export default function ImportScreen() {
           <Text style={{ color: colors.positive, fontWeight: '600' }}>{step.message}</Text>
           {lastFile.current ? (
             <Button
-              title="תובנות AI על הקובץ"
+              title="תובנות על הקובץ"
               variant="secondary"
               onPress={async () => {
                 const f = lastFile.current;
@@ -566,7 +576,7 @@ export default function ImportScreen() {
           },
         ]}
       >
-        <Ionicons name={mode === 'analyze' ? 'sparkles-outline' : 'cloud-upload-outline'} size={36} color={colors.primary} />
+        <Ionicons name={mode === 'analyze' ? 'bulb-outline' : 'cloud-upload-outline'} size={36} color={colors.primary} />
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary, textAlign: 'center' }}>
           {expected ? `העלאת דוח ${KINDS[expected].label}` : mode === 'analyze' ? 'העלאת קובץ לתובנות' : 'העלאת קובץ'}
         </Text>
@@ -758,7 +768,7 @@ function Notice({ tone, children }: { tone: 'warning'; children: string }) {
 
 const MODES: { id: Mode; label: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'save', label: 'לשמור בחשבונות', hint: 'הנתונים נכנסים לחשבון ומתעדכנים באפליקציה', icon: 'cloud-upload-outline' },
-  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'sparkles-outline' },
+  { id: 'analyze', label: 'רק לתובנות', hint: 'ניתוח AI על הקובץ, בלי לשמור כלום', icon: 'bulb-outline' },
 ];
 
 /** What happens to the uploaded file: a dropdown, with an explanation of "insights only" behind the "!" icon. */
@@ -838,13 +848,13 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
           {/* Tapping inside the card doesn't close it. */}
           <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="sparkles" size={20} color={colors.primary} />
+              <Ionicons name="bulb-outline" size={20} color={colors.primary} />
               <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>מה זה "רק לתובנות"?</Text>
             </View>
             {[
               ['eye-off-outline', 'הקובץ לא נשמר באפליקציה ולא משויך לאף אחד.'],
               ['wallet-outline', 'החשבונות, היתרות והשווי הנקי לא משתנים.'],
-              ['sparkles-outline', 'מקבלים תובנות והמלצות AI על הקובץ: מה טוב ומה כדאי לשפר.'],
+              ['bulb-outline', 'מקבלים תובנות והמלצות על הקובץ: מה טוב ומה כדאי לשפר.'],
               ['shield-checkmark-outline', 'ב-Excel התנועות נשארות בטלפון. ל-AI נשלח רק סיכום, ומספרים ארוכים מוסתרים.'],
               ['swap-horizontal-outline', 'אהבתם? אפשר לשמור את הקובץ בחשבונות מתוך מסך התובנות.'],
             ].map(([icon, text]) => (
@@ -862,6 +872,16 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 }
 
 /** The spreadsheet holds a report (e.g. investment holdings), not bank / card transactions. */
+/** A "הר הביטוח" file: handled by the insurance import (app/insurance/import.tsx). */
+class IsInsuranceFile extends Error {
+  constructor(
+    readonly fileName: string,
+    readonly rows: string[][],
+  ) {
+    super('זה קובץ מהר הביטוח.');
+  }
+}
+
 class SheetIsReport extends Error {
   constructor() {
     super('זה דוח אחזקות ולא קובץ תנועות.');

@@ -4,8 +4,9 @@
 // layout (see api/analyze.ts → "table"); every transaction row is parsed here.
 // PDFs are sent whole, since their figures must be read by the model.
 
-import * as XLSX from 'xlsx';
 import { maskIdentifiers } from './mask';
+
+type Xlsx = typeof import('xlsx');
 
 export type TableMapping = {
   source_type: 'bank' | 'credit_card' | 'investments' | 'insurance_list' | 'unknown';
@@ -52,7 +53,7 @@ export type Sheet = { name: string; rows: string[][] };
  * (Excel's own display format is often US-style), numbers as plain numbers.
  */
 export async function readSpreadsheet(data: ArrayBuffer): Promise<Sheet[]> {
-  await loadCodepages();
+  const XLSX = await loadXlsx();
   const bytes = new Uint8Array(data);
   // raw: values in text formats (CSV / HTML / tab-separated ".xls") stay exactly as written, so
   // "01/11/2026" isn't read as an American date; our own parsing handles dates and numbers.
@@ -70,17 +71,25 @@ export async function readSpreadsheet(data: ArrayBuffer): Promise<Sheet[]> {
 }
 
 /**
+ * The spreadsheet library (~900KB) loads on first use only, so it isn't part of the app's startup.
+ *
  * Older Excel files (.xls, common in Israeli bank and card exports) store text in a code page
  * such as Hebrew Windows-1255. The xlsx module build doesn't include the code page tables, so
  * without them reading such a file fails ("undefined is not an object (evaluating 'b.utils')").
- * Loaded on first use only (~300KB), not with the rest of the app.
+ * They load together with the library (~300KB more).
  */
-let codepages: Promise<void> | null = null;
-function loadCodepages(): Promise<void> {
-  // (Node's CommonJS build loads them by itself and has no set_cptable.)
-  if (typeof XLSX.set_cptable !== 'function') return Promise.resolve();
-  codepages ??= import('xlsx/dist/cpexcel.full.mjs').then((cp) => XLSX.set_cptable(cp.default ?? cp));
-  return codepages;
+let xlsx: Promise<Xlsx> | null = null;
+function loadXlsx(): Promise<Xlsx> {
+  xlsx ??= import('xlsx').then(async (m) => {
+    const X = ((m as { read?: unknown }).read ? m : (m as { default: Xlsx }).default) as Xlsx;
+    // (Node's CommonJS build loads the code pages by itself and has no set_cptable.)
+    if (typeof X.set_cptable === 'function') {
+      const cp = await import('xlsx/dist/cpexcel.full.mjs');
+      X.set_cptable(cp.default ?? cp);
+    }
+    return X;
+  });
+  return xlsx;
 }
 
 function cellToString(c: unknown): string {
@@ -175,8 +184,9 @@ export function parseDate(raw: string | undefined | null, format: TableMapping['
   const s = String(raw ?? '').trim();
   if (!s) return null;
   if (/^\d{5}(\.\d+)?$/.test(s)) {
-    const d = XLSX.SSF.parse_date_code(Number(s));
-    return d ? iso(d.y, d.m, d.d) : null;
+    // An Excel date serial: days since 30/12/1899 (the fraction is the time of day).
+    const d = new Date(EXCEL_EPOCH + Math.floor(Number(s)) * 86_400_000);
+    return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
   const parts = s.split(/[^\d]+/).filter(Boolean).map(Number);
   if (parts.length < 3) return null;
@@ -189,6 +199,8 @@ export function parseDate(raw: string | undefined | null, format: TableMapping['
   if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return null;
   return iso(y, m, d);
 }
+
+const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
 
 function iso(y: number, m: number, d: number) {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;

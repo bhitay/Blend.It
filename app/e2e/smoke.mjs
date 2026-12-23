@@ -1,0 +1,304 @@
+// Browser smoke test of the built web app, against a mocked Supabase and a mocked /api.
+// Walks the main screens and fails on any page error or Content-Security-Policy violation.
+// Not part of `npm test` (it needs Playwright and a build):
+//
+//   EXPO_PUBLIC_SUPABASE_URL=https://mock.supabase.co EXPO_PUBLIC_SUPABASE_KEY=sb_publishable_x npm run build:web
+//   node e2e/serve.mjs 8081 &
+//   node e2e/smoke.mjs [http://localhost:8081] [screenshots-dir]
+//
+// The mock Supabase host must match the CSP's connect-src (https://*.supabase.co).
+
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const XLSX = require('xlsx');
+
+const BASE = process.argv[2] ?? 'http://localhost:8081';
+const SHOTS = process.argv[3] ?? join(tmpdir(), 'blendit-smoke');
+mkdirSync(SHOTS, { recursive: true });
+
+// --- mock data --------------------------------------------------------------------
+const UID = '11111111-1111-1111-1111-111111111111';
+const U2 = '22222222-2222-2222-2222-222222222222';
+const HID = '99999999-9999-9999-9999-999999999999';
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = `${b64({ alg: 'HS256' })}.${b64({ sub: UID, aud: 'authenticated', role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, session_id: 's1' })}.sig`;
+const user = { id: UID, aud: 'authenticated', role: 'authenticated', email: 'me@example.com', factors: [], app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+const household = { id: HID, name: 'הבית שלנו', invite_code: 'X', invite_open: false, invite_expires_at: null, max_members: 2, hidden_kinds: [], report_frequencies: {} };
+const members = [
+  { user_id: UID, display_name: 'איתי', role: 'owner', color: null, email_reminders: false },
+  { user_id: U2, display_name: 'חלי', role: 'member', color: '#DB2777', email_reminders: false },
+];
+const base = { household_id: HID, currency: 'ILS', source: 'import', external_id: null, archived: false, created_at: '2026-01-01T00:00:00Z' };
+const accounts = [
+  { ...base, id: 'a-pension', kind: 'pension', institution: 'הראל', name: 'פנסיה הראל', owner_user_id: UID, is_liability: false, balance: 90000, signed_balance: 90000, balance_as_of: '2026-11-30', details: { fee_balance_pct: 0.2, return_12m_pct: 9.1 } },
+  { ...base, id: 'a-bank', kind: 'bank', institution: 'mizrahi', name: 'עו"ש מזרחי', owner_user_id: null, is_liability: false, balance: 20000, signed_balance: 20000, balance_as_of: '2026-12-15', details: null },
+  { ...base, id: 'a-mortgage', kind: 'mortgage', institution: 'mizrahi', name: 'משכנתא', owner_user_id: null, is_liability: true, balance: 500000, signed_balance: -500000, balance_as_of: '2026-11-01', details: { monthly_payment: 3900, tracks: [] } },
+];
+const months = ['2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30'];
+const snapshots = months.flatMap((d, k) => [
+  { account_id: 'a-pension', as_of: d, balance: 84000 + k * 1200 },
+  { account_id: 'a-bank', as_of: d, balance: 15000 + k * 900 },
+]);
+const imports = [
+  { id: 'i1', account_id: 'a-bank', kind: 'transactions', file_name: 'bank.xlsx', report_type: 'bank', period_start: '2026-11-01', period_end: '2026-11-30', rows: 12, new_rows: 12, created_at: '2026-12-02T10:00:00Z' },
+  { id: 'i2', account_id: 'a-pension', kind: 'report', file_name: 'pension.pdf', report_type: 'pension', period_start: null, period_end: '2026-09-30', rows: 0, new_rows: 0, created_at: '2026-11-20T10:00:00Z' },
+];
+const transactions = Array.from({ length: 14 }, (_, i) => ({
+  id: `t${i}`, account_id: 'a-bank', household_id: HID, date: `2026-11-${String(i + 1).padStart(2, '0')}`, description: i % 2 ? 'שופרסל' : 'משכורת', amount: i % 2 ? -350 : 9000,
+  category: i % 2 ? 'מזון וסופר' : 'משכורת', is_fixed: false, is_transfer: false, import_id: 'i1', created_at: '2026-12-02T10:00:00Z',
+}));
+const advice = {
+  title: 'תמונת מצב', summary: 'סיכום קצר', figures: [{ label: 'יתרה', value: '90,000 ₪' }],
+  findings: [
+    { level: 'warn', title: 'לשיפור', points: ['נקודה'], action: 'פעולה' },
+    { level: 'good', title: 'טוב', points: ['נקודה'], action: null },
+    { level: 'info', title: 'כדאי לדעת', points: ['נקודה'], action: null },
+  ],
+};
+
+const policies = [];
+let policyWrites = '';
+const HAR = [
+  ['פירוט הביטוחים שלך'],
+  ['תעודת זהות', 'ענף ראשי', 'ענף (משני)', 'סוג מוצר', 'חברה', 'תקופת ביטוח', 'פרטים נוספים', 'פרמיה בש"ח', 'סוג פרמיה', 'מספר פוליסה', 'סיווג תכנית'],
+  ['012345678', 'ביטוח בריאות', 'ניתוחים', 'פוליסת בריאות', 'הראל חברה לביטוח בע"מ', '01/03/2020 - 28/02/2080', '', '125.40', 'חודשית', '99887766', 'פרט'],
+  ['012345678', 'ביטוח בריאות', 'ניתוחים', 'פוליסת בריאות', 'מגדל חברה לביטוח בע"מ', '01/06/2022 - 31/05/2082', '', '98', 'חודשית', '55443322', 'פרט'],
+  ['087654321', 'ביטוח כללי', 'דירה', 'מבנה ותכולה', 'כלל חברה לביטוח בע"מ', '15/01/2027 - 14/01/2028', '', '1,320', 'שנתית', '77665544', 'פרט'],
+];
+
+// --- run ----------------------------------------------------------------------------
+const problems = [];
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+page.on('console', (m) => {
+  const t = m.text();
+  if (/Content Security Policy|Refused to/i.test(t)) problems.push(`CSP: ${t.slice(0, 300)}`);
+});
+
+let tableRows = null;
+await page.route('**/api/analyze', (route) => {
+  const body = route.request().postDataJSON();
+  if (body.task === 'table') tableRows = body.rows;
+  const out = body.task === 'categorize' ? { items: [] } : body.task === 'advise' ? advice : body.task === 'table' ? null : { products: [] };
+  if (!out) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'not mocked' }) });
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
+});
+await page.route('**/api/reminders', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sentTo: 'me@example.com', items: 0 }) }));
+
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+await page.route('https://mock.supabase.co/**', async (route) => {
+  const req = route.request();
+  const url = new URL(req.url());
+  const p = url.pathname;
+  const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] ?? '');
+  const json = (x, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(x) });
+  const rows = (list) => {
+    if (!one) return json(list);
+    return list.length ? json(list[0]) : json({ code: 'PGRST116', message: 'no rows' }, 406);
+  };
+  const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '');
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  if (p === '/auth/v1/token') return json({ access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
+  if (p === '/auth/v1/user') return json(user);
+  if (p.startsWith('/auth/v1/')) return json({});
+  if (p === '/rest/v1/household_members') {
+    if (req.method() !== 'GET') return json([]);
+    return json((url.searchParams.get('select') ?? '').includes('households') ? [{ households: household }] : members);
+  }
+  if (p === '/rest/v1/households') {
+    if (req.method() === 'PATCH') Object.assign(household, req.postDataJSON());
+    return rows([household]);
+  }
+  if (p === '/rest/v1/account_balances') return rows(eq('id') ? accounts.filter((a) => a.id === eq('id')) : accounts);
+  if (p === '/rest/v1/balance_snapshots') return rows(eq('account_id') ? snapshots.filter((s) => s.account_id === eq('account_id')) : snapshots);
+  if (p === '/rest/v1/imports') return rows(req.method() === 'GET' ? imports : []);
+  if (p === '/rest/v1/transactions') return rows(transactions.filter((t) => !eq('account_id') || t.account_id === eq('account_id')));
+  if (p === '/rest/v1/account_insights') return rows([]);
+  if (p === '/rest/v1/insurance_policies') {
+    if (req.method() === 'POST') {
+      policyWrites += req.postData() ?? '';
+      for (const r of [req.postDataJSON()].flat()) policies.push({ previous_premium: null, premium_changed_at: null, coverage: null, notes: null, ...r, id: `pol${policies.length}` });
+      return json([], 201);
+    }
+    if (req.method() === 'PATCH') {
+      policyWrites += req.postData() ?? '';
+      const target = policies.find((x) => x.id === eq('id'));
+      if (target) Object.assign(target, req.postDataJSON());
+      return json([]);
+    }
+    return rows(eq('id') ? policies.filter((x) => x.id === eq('id')) : policies);
+  }
+  if (p === '/rest/v1/rpc/list_join_requests') return json([]);
+  return one ? json(null) : json([]);
+});
+
+const step = async (name, fn) => {
+  try {
+    await fn();
+    console.log(`ok    ${name}`);
+  } catch (e) {
+    problems.push(`${name}: ${e.message.split('\n')[0]}`);
+    console.log(`FAIL  ${name}`);
+  }
+  await page.screenshot({ path: join(SHOTS, `${name.replace(/[^a-z0-9]+/gi, '-')}.png`) }).catch(() => {});
+};
+/** An extra screenshot inside a step (for reviewing the design). */
+const shot = (name) => page.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => {});
+const tap = (text) => page.getByText(text, { exact: true }).locator('visible=true').last().click();
+const settle = (ms = 900) => page.waitForTimeout(ms);
+const dismissPrompts = async () => {
+  for (const t of ['לא עכשיו', 'אחר כך']) {
+    const b = page.getByRole('button', { name: t });
+    if (await b.count()) await b.last().click().catch(() => {});
+  }
+};
+
+await step('sign in', async () => {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  const inputs = page.locator('input');
+  await inputs.nth(0).fill('me@example.com');
+  await inputs.nth(1).fill('password123');
+  await tap('התחברות');
+  await settle(1500);
+  await dismissPrompts();
+  await settle();
+});
+await step('home', async () => {
+  await tap('דף הבית');
+  await settle();
+});
+await step('accounts', async () => {
+  await tap('חשבונות');
+  await settle();
+  await page.getByText('פנסיה הראל').locator('visible=true').last().waitFor();
+});
+await step('account page + AI insights', async () => {
+  await page.getByText('פנסיה הראל').locator('visible=true').last().click();
+  await settle(1200);
+  if (!page.url().includes('/account/')) throw new Error(`the account page didn't open (${page.url()})`);
+  await page.locator('[aria-label="אפשרויות"]:visible').last().click();
+  await settle(400);
+  await tap('קבלת תובנות');
+  await settle(400);
+  await tap('הפקת תובנות');
+  await page.getByText('תמונת מצב').last().waitFor({ timeout: 5000 });
+  await settle(600);
+  await shot('view-insights');
+  await page.goBack();
+  await settle();
+});
+await step('settings pages', async () => {
+  await tap('הגדרות');
+  await settle();
+  for (const section of ['משק הבית', 'התראות במייל', 'תדירות דוחות', 'תצוגה']) {
+    await tap(section);
+    await settle(700);
+    await page.goBack();
+    await settle(500);
+  }
+});
+await step('dark mode', async () => {
+  await tap('תצוגה');
+  await settle(600);
+  await tap('כהה');
+  await settle(800);
+  await shot('view-dark-display');
+  for (const [tab, name] of [['דף הבית', 'home'], ['חשבונות', 'accounts']]) {
+    await tap(tab);
+    await settle(700);
+    await shot(`view-dark-${name}`);
+  }
+  await tap('הגדרות');
+  await settle(600);
+  await shot('view-dark-settings');
+  await tap('תצוגה');
+  await settle(600);
+  await tap('בהיר');
+  await settle(600);
+});
+const harFile = () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(HAR), 'ביטוחים');
+  const file = join(SHOTS, 'har-habituach.xlsx');
+  writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  return file;
+};
+await step('insurance: import from הר הביטוח', async () => {
+  await tap('חשבונות');
+  await settle();
+  await page.locator('[aria-label="ביטוחים"]:visible').last().click();
+  await settle(900);
+  if (!page.url().includes('/insurance')) throw new Error(`the insurance screen didn't open (${page.url()})`);
+  await shot('view-insurance-empty');
+  await tap('ייבוא מהר הביטוח');
+  await settle(700);
+  const chooser = page.waitForEvent('filechooser');
+  await tap('בחירת קובץ');
+  await (await chooser).setFiles(harFile());
+  await page.getByText('שמירת הביטוחים').last().waitFor({ timeout: 5000 });
+  await page.getByText('מבוטח עם ת"ז …678').last().waitFor();
+  await shot('view-insurance-review');
+  await tap('שמירת הביטוחים');
+  await page.getByText('הביטוחים נשמרו').last().waitFor({ timeout: 5000 });
+  if (policies.length !== 3) throw new Error(`expected 3 saved policies, got ${policies.length}`);
+  if (/012345678|087654321|99887766|77665544/.test(policyWrites)) throw new Error('an ID or policy number was saved');
+  await tap('לביטוחים');
+  await settle(900);
+  await page.getByText('ייתכן כפל בביטוח בריאות').last().waitFor({ timeout: 5000 });
+  await page.getByText('לא נמצא ביטוח חיים למשכנתא').last().waitFor();
+  await shot('view-insurance');
+  // Amounts are hidden (privacy mode is on): no figure may show on the screen.
+  const shown = (await page.locator('body').innerText()).match(/\d{1,3}(,\d{3})+|\d+\.\d{2}/);
+  if (shown) throw new Error(`an amount is visible with amounts hidden: ${shown[0]}`);
+  // A policy opens for editing.
+  await tap('ביטוח דירה');
+  await settle(900);
+  await page.getByText('פרטי הביטוח').last().waitFor({ timeout: 5000 });
+  await shot('view-insurance-policy');
+  await page.goBack();
+  await settle(600);
+  await page.goBack();
+  await settle(600);
+  await page.getByText('דף הבית').last().waitFor({ timeout: 5000 }); // back at the tabs
+});
+
+await step('import an Excel file', async () => {
+  await tap('ייבוא');
+  await settle();
+  const ws = XLSX.utils.aoa_to_sheet([['תאריך', 'תיאור', 'סכום'], ['01/12/2026', 'שופרסל', -120], ['02/12/2026', 'משכורת', 9000]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'תנועות');
+  const file = join(SHOTS, 'bank.xls');
+  writeFileSync(file, XLSX.write(wb, { type: 'buffer', bookType: 'biff8' })); // old .xls: needs the code-page tables chunk
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByText('העלאת קובץ', { exact: true }).last().click();
+  await (await chooser).setFiles(file);
+  await settle(2500);
+  const crashed = await page.getByText(/utils|undefined is not/).count();
+  if (crashed) throw new Error('the Excel file crashed the reader');
+  // An unknown layout goes to the AI to map the columns: the rows it got show the file was read.
+  if (!JSON.stringify(tableRows ?? '').includes('שופרסל')) throw new Error('the file was not read');
+});
+await step('a הר הביטוח file in the Import tab goes to the insurance import, not to the AI', async () => {
+  await tap('ייבוא');
+  await settle();
+  tableRows = null;
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByText('העלאת קובץ', { exact: true }).last().click();
+  await (await chooser).setFiles(harFile());
+  await page.getByText('שמירת הביטוחים').last().waitFor({ timeout: 5000 });
+  if (tableRows) throw new Error('the insurance file was sent to the AI');
+});
+
+await browser.close();
+if (problems.length) {
+  console.log(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
+  process.exit(1);
+}
+console.log(`\nall good (screenshots in ${SHOTS})`);

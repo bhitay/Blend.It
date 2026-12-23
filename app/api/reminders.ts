@@ -20,13 +20,17 @@
 //   APP_URL (optional)        – the app's address for the links; default: the production URL
 //
 // What goes in an email: account names, which report is missing and links. Never amounts.
+// Insurance renewals (migration 0012) go in their own email: a month and a week before the
+// renewal date, with the type and company only.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
 import type { AccountKind } from '../src/lib/accountKinds';
 import { reportGuide } from '../src/lib/reportGuide';
 import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
+import { buildRenewalEmail, planRenewals, type Policy, type RenewalLogRow } from '../src/lib/insurance';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -54,6 +58,12 @@ function admin(): SupabaseClient | null {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** Constant-time comparison (through hashes, so the lengths don't matter either). */
+function sameSecret(a: string, b: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(h(a), h(b));
 }
 
 const env = (k: string) => process.env[k]?.trim() ?? '';
@@ -128,11 +138,47 @@ async function emailOf(db: SupabaseClient, userId: string): Promise<string | nul
   return data.user?.email ?? null;
 }
 
+/**
+ * Insurance renewals for one household: an email to each opted-in member a month and a week
+ * before a renewal. A household that hasn't run migration 0012 yet is skipped quietly.
+ */
+async function sendRenewals(db: SupabaseClient, householdId: string, list: Member[], today: string) {
+  let sent = 0;
+  let failed = 0;
+  const p = await db.from('insurance_policies').select('id, type, insurer, renewal_date').eq('household_id', householdId).not('renewal_date', 'is', null);
+  if (p.error) {
+    if (/insurance_policies|schema cache|does not exist/i.test(p.error.message)) return { sent, failed };
+    throw new Error(p.error.message);
+  }
+  const policies = (p.data ?? []) as Pick<Policy, 'id' | 'type' | 'insurer' | 'renewal_date'>[];
+  if (!policies.length) return { sent, failed };
+  for (const m of list) {
+    try {
+      const log = await db.from('renewal_log').select('policy_id, renewal_date, stage').eq('user_id', m.user_id);
+      if (log.error) throw new Error(log.error.message);
+      const plan = planRenewals(policies, (log.data ?? []) as RenewalLogRow[], today);
+      if (!plan.length) continue;
+      const to = await emailOf(db, m.user_id);
+      if (!to) continue;
+      await sendEmail(to, buildRenewalEmail(plan, `${appUrl()}/insurance`, `${appUrl()}/settings`));
+      // A week reminder also covers the month one (no late "a month before" after it).
+      const rows = plan.flatMap((r) => (r.stage === 'week' ? ['month', 'week'] : ['month']).map((stage) => ({ user_id: m.user_id, policy_id: r.policy.id, renewal_date: r.policy.renewal_date, stage })));
+      const up = await db.from('renewal_log').upsert(rows, { onConflict: 'user_id,policy_id,renewal_date,stage', ignoreDuplicates: true });
+      if (up.error) throw new Error(up.error.message);
+      sent++;
+    } catch (e) {
+      failed++;
+      console.error('renewal reminder failed for a member', (e as Error).message);
+    }
+  }
+  return { sent, failed };
+}
+
 // --- daily job -------------------------------------------------------------------
 
 export async function GET(request: Request): Promise<Response> {
   const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return json(401, { error: 'Unauthorized' });
+  if (!secret || !sameSecret(request.headers.get('authorization') ?? '', `Bearer ${secret}`)) return json(401, { error: 'Unauthorized' });
   const config = missingConfig();
   if (config) return json(500, { error: config });
   const db = admin()!;
@@ -147,6 +193,14 @@ export async function GET(request: Request): Promise<Response> {
   for (const m of (members ?? []) as Member[]) byHousehold.set(m.household_id, [...(byHousehold.get(m.household_id) ?? []), m]);
 
   for (const [householdId, list] of byHousehold) {
+    try {
+      const r = await sendRenewals(db, householdId, list, today);
+      sent += r.sent;
+      failed += r.failed;
+    } catch (e) {
+      failed += list.length;
+      console.error('renewal reminders failed for a household', (e as Error).message);
+    }
     try {
       const { items, byId } = await householdDue(db, householdId, today);
       if (!items.some((x) => x.status === 'due')) continue;
@@ -184,11 +238,9 @@ export async function GET(request: Request): Promise<Response> {
 // --- sample email from Settings ------------------------------------------------------
 
 export async function POST(request: Request): Promise<Response> {
-  // Names only (never values), so it's clear what to add in Vercel.
-  const missing = missingNames();
-  if (missing.length) return json(500, { error: `חסר ב-Vercel (Environment Variables, ואז Redeploy): ${missing.join(', ')}` });
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return json(401, { error: 'Not signed in.' });
+  if (!supabaseUrl() || !env('EXPO_PUBLIC_SUPABASE_KEY')) return json(500, { error: 'Supabase is not configured on the server.' });
 
   // Who is asking: checked with their own token (also enforces two-step and the daily quota).
   const user = createClient(supabaseUrl()!, process.env.EXPO_PUBLIC_SUPABASE_KEY!.trim(), {
@@ -201,6 +253,9 @@ export async function POST(request: Request): Promise<Response> {
   if (quota.data === 'limit') return json(429, { error: 'הגעתם למכסה היומית. נסו שוב מחר.' });
   const me = await user.auth.getUser(token);
   if (me.error || !me.data.user?.email) return json(401, { error: 'Not signed in.' });
+  // Only for a signed-in member: names only (never values), so it's clear what to add in Vercel.
+  const missing = missingNames();
+  if (missing.length) return json(500, { error: `חסר ב-Vercel (Environment Variables, ואז Redeploy): ${missing.join(', ')}` });
 
   const db = admin()!;
   const membership = await db.from('household_members').select('household_id').eq('user_id', me.data.user.id).limit(1).maybeSingle();
@@ -212,6 +267,9 @@ export async function POST(request: Request): Promise<Response> {
     await sendEmail(me.data.user.email, buildReminderEmail(lines(planned, byId), `${appUrl()}/settings`, true));
     return json(200, { sentTo: me.data.user.email, items: planned.length });
   } catch (e) {
-    return json(502, { error: `שליחת המייל נכשלה: ${(e as Error).message}` });
+    console.error('sample reminder failed', (e as Error).message);
+    // A failed Gmail sign-in is the usual cause; other details stay in the server log.
+    const auth = /535|Invalid login|BadCredentials|Username and Password/i.test(String((e as Error).message));
+    return json(502, { error: auth ? 'שליחת המייל נכשלה: Gmail דחה את סיסמת האפליקציה (GMAIL_APP_PASSWORD). צריך ליצור חדשה ולעדכן ב-Vercel.' : 'שליחת המייל נכשלה. נסו שוב מאוחר יותר.' });
   }
 }

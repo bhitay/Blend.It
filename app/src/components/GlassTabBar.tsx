@@ -6,7 +6,7 @@ import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, I18nManager, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, isDark } from './ui';
+import { colors, fonts, isDark } from './ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -15,7 +15,7 @@ export const TAB_BAR_SPACE = 104;
 
 export const TAB_ICONS: Record<string, IconName> = {
   index: 'home',
-  import: 'sparkles',
+  import: 'documents',
   accounts: 'wallet',
   settings: 'settings',
 };
@@ -57,11 +57,11 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
           paddingVertical: PAD,
           marginHorizontal: 14,
           borderRadius: 32,
-          backgroundColor: dark ? 'rgba(44,48,56,0.78)' : 'rgba(255,255,255,0.82)',
+          backgroundColor: dark ? 'rgba(40,38,34,0.82)' : 'rgba(255,253,249,0.86)',
           borderWidth: 0.5,
-          borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+          borderColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(60,45,25,0.10)',
           shadowColor: '#000',
-          shadowOpacity: dark ? 0.5 : 0.14,
+          shadowOpacity: dark ? 0.5 : 0.10,
           shadowRadius: 16,
           shadowOffset: { width: 0, height: 4 },
           ...glass,
@@ -77,7 +77,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
               width: tabW,
               ...(rtl ? { right: PAD } : { left: PAD }),
               borderRadius: 26,
-              backgroundColor: dark ? 'rgba(0,0,0,0.45)' : 'rgba(15,110,102,0.10)',
+              backgroundColor: dark ? 'rgba(143,193,160,0.14)' : 'rgba(31,77,58,0.09)',
               transform: [{ translateX: x }],
             }}
           />
@@ -124,16 +124,16 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
                       height: 18,
                       borderRadius: 9,
                       paddingHorizontal: 4,
-                      backgroundColor: '#D92D20',
+                      backgroundColor: colors.negative,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{String(badge)}</Text>
+                    <Text style={{ color: colors.onPrimary, fontSize: 11, fontFamily: fonts.body, fontWeight: '700' }}>{String(badge)}</Text>
                   </View>
                 ) : null}
               </View>
-              <Text numberOfLines={1} style={{ color: tint, fontSize: 11, fontWeight: focused ? '700' : '500' }}>
+              <Text numberOfLines={1} style={{ color: tint, fontSize: 12, fontFamily: fonts.body, fontWeight: focused ? '700' : '500' }}>
                 {label}
               </Text>
             </Pressable>

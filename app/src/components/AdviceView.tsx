@@ -20,7 +20,7 @@ export default function AdviceView({ advice, digest, note }: { advice: Advice; d
     <>
       <Card style={{ gap: 10 }}>
         <View style={[styles.row, { gap: 8, justifyContent: 'flex-start' }]}>
-          <Ionicons name="sparkles" size={18} color={colors.primary} />
+          <Ionicons name="bulb-outline" size={18} color={colors.primary} />
           <Text style={{ fontSize: 19, fontWeight: '800', flex: 1 }}>{advice.title}</Text>
         </View>
         <PrivateText style={{ fontSize: 15, lineHeight: 22, color: colors.secondaryText }}>{advice.summary}</PrivateText>
