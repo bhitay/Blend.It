@@ -1,10 +1,11 @@
 // The "+" in the middle of the bottom bar: a sheet from the bottom with everything you can add.
 //   1. Whose it is: the person adding, by default; one tap to switch (or joint).
-//   2. What: "זהה לבד" first (the AI reads the file and says what it found), or a type by hand,
-//      grouped as הון / תזרים / ביטוח.
-//   3. After the file is read, the upload screen asks to confirm before anything is saved.
-// Picking a type that comes with a file opens the file chooser right away (browsers allow it only
-// straight from a tap); the file then goes to the upload screen in memory.
+//   2. What: "זהה לבד" (the AI reads the file and says what it found), or a type by hand, grouped
+//      as הון / תזרים / ביטוח. Tapping marks the choice (green, like "של מי"); nothing opens yet.
+//   3. The button at the bottom: "העלאת קובץ" opens the file chooser (browsers allow it only
+//      straight from a tap), and the file goes to the upload screen in memory, which asks to
+//      confirm before anything is saved. For a choice without a file (a recurring income,
+//      an apartment, a policy by hand) the button is "המשך" and opens its screen.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
@@ -14,11 +15,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountKind } from '@/lib/accountKinds';
 import { pickFile, setPendingUpload } from '@/lib/pendingImport';
 import { useHousehold } from '@/lib/session';
-import { Chips, colors, display, ErrorText, isDark, styles, Text } from './ui';
+import { Button, Chips, colors, display, ErrorText, isDark, styles, Text } from './ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 /** A file of this kind (opens the file chooser), or a screen to go to. */
 type Option = { label: string; icon: IconName } & ({ kind: AccountKind } | { href: (owner: string) => Href });
+
+/** "Identify it for me": a file, any kind. */
+const AUTO = '__auto__';
 
 export const JOINT = '__joint__';
 
@@ -56,14 +60,19 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
   const { members, userId } = useHousehold();
   const insets = useSafeAreaInsets();
   const [owner, setOwner] = useState(userId);
+  // What's marked: AUTO, or an option's label. "זהה לבד" until something else is tapped.
+  const [what, setWhat] = useState<string>(AUTO);
   const [error, setError] = useState<string | null>(null);
-  // Every time it opens: the person adding.
+  // Every time it opens: the person adding, and "זהה לבד".
   useEffect(() => {
     if (open) {
       setOwner(userId);
+      setWhat(AUTO);
       setError(null);
     }
   }, [open, userId]);
+  const chosen = GROUPS.flatMap((g) => g.options).find((o) => o.label === what) ?? null;
+  const needsFile = !chosen || 'kind' in chosen;
 
   async function withFile(params: Record<string, string>) {
     setError(null);
@@ -78,10 +87,11 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
     }
   }
 
-  function choose(o: Option) {
-    if ('kind' in o) return withFile({ kind: o.kind });
+  function go() {
+    if (!chosen) return withFile({});
+    if ('kind' in chosen) return withFile({ kind: chosen.kind });
     onClose();
-    router.push(o.href(owner));
+    router.push(chosen.href(owner));
   }
 
   return (
@@ -104,7 +114,7 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
           <View style={{ alignItems: 'center', paddingTop: 8 }}>
             <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border }} />
           </View>
-          <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 18 + insets.bottom, gap: 14 }}>
+          <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 8, gap: 14 }}>
             <View style={[styles.row, { alignItems: 'center' }]}>
               <Text style={{ fontSize: 22, ...display }}>מה מוסיפים?</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="סגירה" onPress={onClose} hitSlop={10}>
@@ -121,37 +131,54 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
               />
             </View>
 
+            <Text style={[styles.label, { color: colors.muted }]}>מה</Text>
             <Pressable
-              accessibilityRole="button"
+              accessibilityRole="radio"
+              aria-checked={what === AUTO}
               accessibilityLabel="זהה לבד: מעלים קובץ, והאפליקציה מזהה מה הוא"
-              onPress={() => withFile({})}
+              onPress={() => setWhat(AUTO)}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 14,
                 padding: 16,
                 borderRadius: 18,
-                backgroundColor: pressed ? colors.primarySoft : colors.hero,
+                borderWidth: what === AUTO ? 0 : 1,
+                borderColor: colors.border,
+                backgroundColor: what === AUTO ? colors.hero : pressed ? colors.primarySoft : colors.card,
               })}
             >
-              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="scan-outline" size={24} color={colors.onHero} />
+              <View
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: what === AUTO ? 'rgba(255,255,255,0.16)' : colors.primarySoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="scan-outline" size={24} color={what === AUTO ? colors.onHero : colors.primary} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontSize: 18, color: colors.onHero, ...display }}>זהה לבד</Text>
-                <Text style={{ fontSize: 13, color: colors.onHeroMuted }}>מעלים קובץ, ואנחנו מזהים מה הוא ושואלים לפני ששומרים</Text>
+                <Text style={{ fontSize: 18, color: what === AUTO ? colors.onHero : colors.text, ...display }}>זהה לבד</Text>
+                <Text style={{ fontSize: 13, color: what === AUTO ? colors.onHeroMuted : colors.muted }}>מעלים קובץ, ואנחנו מזהים מה הוא ושואלים לפני ששומרים</Text>
               </View>
+              {what === AUTO ? <Ionicons name="checkmark-circle" size={22} color={colors.onHero} /> : null}
             </Pressable>
 
             {GROUPS.map((g) => (
               <View key={g.title} style={{ gap: 8 }}>
                 <Text style={{ fontSize: 16, ...display }}>{g.title}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {g.options.map((o) => (
+                  {g.options.map((o) => {
+                    const on = what === o.label;
+                    return (
                     <Pressable
                       key={o.label}
-                      accessibilityRole="button"
-                      onPress={() => choose(o)}
+                      accessibilityRole="radio"
+                      aria-checked={on}
+                      onPress={() => setWhat(o.label)}
                       style={({ pressed }) => ({
                         width: '31.5%',
                         minHeight: 76,
@@ -160,22 +187,30 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
                         gap: 6,
                         justifyContent: 'center',
                         alignItems: 'center',
-                        backgroundColor: pressed ? colors.primarySoft : colors.card,
-                        borderWidth: isDark() ? 1 : 0,
+                        backgroundColor: on ? colors.primary : pressed ? colors.primarySoft : colors.card,
+                        borderWidth: isDark() && !on ? 1 : 0,
                         borderColor: colors.border,
                       })}
                     >
-                      <Ionicons name={o.icon} size={22} color={colors.primary} />
-                      <Text style={{ fontSize: 13, fontWeight: '600', textAlign: 'center' }} numberOfLines={2}>
+                      <Ionicons name={o.icon} size={22} color={on ? colors.onPrimary : colors.primary} />
+                      <Text style={{ fontSize: 13, fontWeight: '600', textAlign: 'center', color: on ? colors.onPrimary : colors.text }} numberOfLines={2}>
                         {o.label}
                       </Text>
                     </Pressable>
-                  ))}
+                    );
+                  })}
                 </View>
               </View>
             ))}
-            <ErrorText>{error}</ErrorText>
           </ScrollView>
+          {/* Always in view, under the choices. */}
+          <View style={{ paddingHorizontal: 18, paddingTop: 10, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+            <ErrorText>{error}</ErrorText>
+            <Button
+              title={needsFile ? 'העלאת קובץ' : 'המשך'}
+              onPress={go}
+            />
+          </View>
         </Pressable>
       </Pressable>
     </Modal>
