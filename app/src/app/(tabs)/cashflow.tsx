@@ -14,6 +14,7 @@ import { OwnerBadge } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
 import { Button, Card, colors, display, ErrorText, isDark, Loading, SectionTitle, styles, Text } from '@/components/ui';
 import { fetchAccounts, fetchCardTransactions, fetchIncomeMonths, fetchIncomes, isMissingTable, type Account } from '@/lib/api';
+import { monthChanges, type MonthChanges } from '@/lib/changes';
 import { addMonths, monthFlow, monthOf, monthTitle, type FlowLine, type IncomeLine, type IncomeMonth, type RecurringIncome } from '@/lib/cashflow';
 import { useDueReports } from '@/lib/dueReports';
 import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
@@ -199,6 +200,8 @@ export default function CashFlow() {
         )}
         <Button title="העלאת קובץ אשראי" variant="secondary" onPress={() => router.push({ pathname: '/upload', params: { kind: 'credit_card' } })} />
 
+        <ChangesCard changes={monthChanges(data.cardTransactions, month)} />
+
         <MonthlyInsights />
       </ScrollView>
     </SafeAreaView>
@@ -275,3 +278,46 @@ function LineRow({
     </Pressable>
   );
 }
+
+/** "מה השתנה החודש": card charges that went up, and new subscriptions, vs the month before. */
+function ChangesCard({ changes }: { changes: MonthChanges }) {
+  if (!changes.comparedTo) return null;
+  const vs = monthTitle(changes.comparedTo).split(' ')[0];
+  const rows = [...changes.up, ...changes.added];
+  return (
+    <>
+      <SectionTitle>מה השתנה החודש</SectionTitle>
+      <Card style={rows.length ? { padding: 0, gap: 0, overflow: 'hidden' } : { gap: 4 }}>
+        {rows.length === 0 ? (
+          <>
+            <Text style={{ fontWeight: '600' }}>אין שינויים בחיובים הקבועים</Text>
+            <Text style={[styles.muted, { fontSize: 13 }]}>{`בדקנו את המנויים והחיובים החוזרים בכרטיסי האשראי לעומת ${vs}. לא התייקר כלום, ולא נוסף מנוי חדש.`}</Text>
+          </>
+        ) : (
+          rows.map((r, i) => (
+            <View key={`${r.kind}-${r.name}`} style={[styles.row, { padding: 14, gap: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}>
+              <Ionicons name={r.kind === 'up' ? 'trending-up' : 'sparkles-outline'} size={20} color={r.kind === 'up' ? colors.warning : colors.primary} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontWeight: '600' }} numberOfLines={1}>
+                  {r.name}
+                </Text>
+                {r.kind === 'up' ? (
+                  <PrivateText style={[styles.muted, { fontSize: 12 }]}>{`התייקר: ${formatMoney(r.from)} ב${vs}, עכשיו ${formatMoney(r.to)}`}</PrivateText>
+                ) : (
+                  <Text style={[styles.muted, { fontSize: 12 }]}>מנוי חדש: חויב לראשונה החודש</Text>
+                )}
+              </View>
+              <PrivateText style={{ fontWeight: '600', color: r.kind === 'up' ? colors.warning : colors.text }}>
+                {r.kind === 'up' ? `+${formatMoney(r.to - r.from)}` : formatMoney(r.amount)}
+              </PrivateText>
+            </View>
+          ))
+        )}
+      </Card>
+      {rows.length ? (
+        <Text style={[styles.muted, { fontSize: 12 }]}>{`לעומת ${vs}, מכרטיסי האשראי. כדאי לבדוק שכל אחד מהם בשימוש, ולבטל מה שלא.`}</Text>
+      ) : null}
+    </>
+  );
+}
+

@@ -543,6 +543,42 @@ await step('a mortgage from the "+" sheet asks which apartment, and offers only 
   await shot('view-mortgage-on-home');
 });
 
+
+await step('תזרים: "מה השתנה החודש" flags a subscription that went up and a new one', async () => {
+  const now = new Date();
+  const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const thisMonth = ym(now);
+  const lastMonth = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const card = (id, month, day, amount, description, category) => ({
+    id, account_id: 'a-card', household_id: HID, date: `${month}-${day}`, description, amount, category, is_fixed: false, is_transfer: false, import_id: 'i9', created_at: `${thisMonth}-02T10:00:00Z`,
+  });
+  transactions.push(
+    card('c1', lastMonth, '05', -49.9, 'NETFLIX.COM 111', 'מנויים ודיגיטל'),
+    card('c2', thisMonth, '05', -59.9, 'NETFLIX.COM 222', 'מנויים ודיגיטל'),
+    card('c3', thisMonth, '08', -29.9, 'DISNEY PLUS', 'מנויים ודיגיטל'),
+    card('c4', lastMonth, '09', -420, 'רמי לוי', 'מזון וסופר'),
+    card('c5', thisMonth, '09', -610, 'רמי לוי', 'מזון וסופר'),
+  );
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
+  await tap('תזרים');
+  await settle(1200);
+  await page.getByText('מה השתנה החודש').last().waitFor({ timeout: 5000 });
+  await page.getByText('NETFLIX.COM 222').last().waitFor({ timeout: 3000 });
+  await page.getByText('DISNEY PLUS').last().waitFor({ timeout: 3000 });
+  await page.getByText('מנוי חדש: חויב לראשונה החודש').last().waitFor({ timeout: 3000 });
+  const section = await page.evaluate(() => {
+    const text = document.body.innerText;
+    const start = text.lastIndexOf('מה השתנה החודש');
+    return text.slice(start, text.indexOf('כדאי לבדוק שכל אחד', start));
+  });
+  if (section.includes('רמי לוי')) throw new Error(`the supermarket was flagged: ${section}`);
+  if (!section.includes('התייקר')) throw new Error(`no price rise in the card: ${section}`);
+  await page.getByText('מה השתנה החודש').last().scrollIntoViewIfNeeded();
+  await shot('view-changes');
+  transactions.splice(transactions.findIndex((t) => t.id === 'c1'), 5);
+});
+
 await browser.close();
 
 if (problems.length) {
