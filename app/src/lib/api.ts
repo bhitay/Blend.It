@@ -529,17 +529,35 @@ export async function clearIncomeMonth(incomeId: string, month: string): Promise
 }
 
 /** Credit-card charges from `fromDate` on (for the monthly cash flow). */
-export async function fetchCardTransactions(householdId: string, fromDate: string): Promise<{ account_id: string; date: string; amount: number; is_transfer: boolean }[]> {
+export type CardTransactionRow = {
+  account_id: string;
+  date: string;
+  amount: number;
+  is_transfer: boolean;
+  description: string;
+  category: string | null;
+  is_fixed: boolean | null;
+};
+
+export async function fetchCardTransactions(householdId: string, fromDate: string): Promise<CardTransactionRow[]> {
   const rows = check(
     await supabase
       .from('transactions')
-      .select('account_id, date, amount, is_transfer, accounts!inner(household_id, kind)')
+      .select('account_id, date, amount, is_transfer, description, category, is_fixed, accounts!inner(household_id, kind)')
       .eq('accounts.household_id', householdId)
       .eq('accounts.kind', 'credit_card')
       .gte('date', fromDate)
       .limit(5000),
-  ) as unknown as { account_id: string; date: string; amount: number; is_transfer: boolean }[];
-  return rows.map((r) => ({ account_id: r.account_id, date: r.date, amount: Number(r.amount), is_transfer: !!r.is_transfer }));
+  ) as unknown as CardTransactionRow[];
+  return rows.map((r) => ({
+    account_id: r.account_id,
+    date: r.date,
+    amount: Number(r.amount),
+    is_transfer: !!r.is_transfer,
+    description: r.description ?? '',
+    category: r.category ?? null,
+    is_fixed: r.is_fixed ?? null,
+  }));
 }
 
 // --- future plans (migration 0013) ---------------------------------------------------
