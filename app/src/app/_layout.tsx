@@ -1,6 +1,6 @@
-import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider as NavigationTheme, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { I18nManager, Platform, View } from 'react-native';
+import { I18nManager, Platform, Pressable, Text as RNText, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button, Card, colors, fonts, Loading, Screen, Text, styles } from '@/components/ui';
 import { PrivacyToggle } from '@/components/PrivateText';
@@ -27,6 +27,31 @@ if (Platform.OS === 'web') {
 
 // A page opened directly (a link, or after the app redraws in the other theme) has the tabs behind it.
 export const unstable_settings = { initialRouteName: '(tabs)' };
+
+/**
+ * If a screen crashes: a page with a way out instead of a blank (black in dark mode) screen that
+ * looks frozen. Plain components only, so it still draws if the theme itself is what broke.
+ * The message is the error's text (no amounts or names), so it can be reported.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const reload = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign('/');
+    else retry();
+  };
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: '#F6F7F5' }}>
+      <RNText style={{ fontSize: 20, fontWeight: '800', color: '#14181F', textAlign: 'center' }}>משהו השתבש במסך הזה</RNText>
+      <RNText style={{ fontSize: 15, color: '#475467', textAlign: 'center' }}>הנתונים שלך שמורים. אפשר לנסות שוב, או לחזור לדף הבית.</RNText>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ backgroundColor: '#12564A', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 28 }}>
+        <RNText style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }}>לנסות שוב</RNText>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={reload} style={{ paddingVertical: 8 }}>
+        <RNText style={{ color: '#12564A', fontWeight: '700', fontSize: 15 }}>חזרה לדף הבית</RNText>
+      </Pressable>
+      <RNText selectable style={{ fontSize: 12, color: '#98A2B3', textAlign: 'center', marginTop: 8 }}>{`פרטים לדיווח: ${error.message}`}</RNText>
+    </View>
+  );
+}
 
 function RootNavigator() {
   const { loading, session, household, mfaRequired, loadError, refreshHousehold } = useSession();

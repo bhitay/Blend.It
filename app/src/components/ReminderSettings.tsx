@@ -103,10 +103,14 @@ export function ReportReminders() {
   const openedAt = useRef(0);
 
   // Show what's saved now: another member may have changed it since this phone loaded the household.
+  // Once, when the page opens. (Depending on the two functions would loop: reloading the household
+  // makes a new refreshDue, which would run this again, and again; that froze the app.)
+  const reload = useRef({ refreshHousehold, refreshDue });
+  reload.current = { refreshHousehold, refreshDue };
   useEffect(() => {
-    refreshHousehold().catch(() => {});
-    refreshDue().catch(() => {});
-  }, [refreshHousehold, refreshDue]);
+    reload.current.refreshHousehold().catch(() => {});
+    reload.current.refreshDue().catch(() => {});
+  }, []);
   useEffect(() => setLeads(savedLeads ?? {}), [savedLeads]);
 
   function openPicker(k: ReminderKey) {
