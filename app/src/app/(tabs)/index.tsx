@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NetWorthTrend, PartsChart } from '@/components/Charts';
 import { DueReportsCard } from '@/components/DueReports';
 import { PropertyEquityCards } from '@/components/HomeProperty';
+import MergeBanner from '@/components/MergeBanner';
 import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
 import { Button, Card, colors, display, isDark, Loading, ErrorText, SectionTitle, styles, Text } from '@/components/ui';
@@ -58,6 +59,7 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); loadExtras(); }} />}
       >
         <JoinRequests />
+        <MergeBanner />
         <UnlinkedMortgageBanner accounts={accounts} onRenamed={refresh} />
         <DueReportsCard accounts={accounts} compact />
 

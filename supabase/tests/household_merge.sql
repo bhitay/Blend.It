@@ -122,6 +122,13 @@ begin
   if jsonb_array_length(p->'moves'->'review_policies') <> 1 then raise exception 'FAIL: look-alike policy not flagged %', p; end if;
   if jsonb_array_length(p->'moves'->'review_accounts') <> 1 then raise exception 'FAIL: two homes not flagged %', p; end if;
   if p::text ~ '1500000|50000' then raise exception 'FAIL: preview shows amounts'; end if;
+  -- Item by item (0018): B's accounts by type and name, policies, income; never numbers.
+  if p->'moves' ? 'items' then
+    if jsonb_array_length(p->'moves'->'items'->'accounts') <> 3 then raise exception 'FAIL: item list %', p->'moves'->'items'; end if;
+    if not (p->'moves'->'items'->'accounts')::text like '%פנסיה ב%' then raise exception 'FAIL: account names missing'; end if;
+    if jsonb_array_length(p->'moves'->'items'->'policies') <> 2 or jsonb_array_length(p->'moves'->'items'->'incomes') <> 1 then raise exception 'FAIL: policy/income items'; end if;
+    if (p->'moves'->'items')::text ~ '777|123' then raise exception 'FAIL: account numbers in the item list'; end if;
+  end if;
   -- Still can't see A's data.
   if exists (select 1 from public.accounts where household_id = ha) then raise exception 'LEAK: B sees A before the merge'; end if;
 

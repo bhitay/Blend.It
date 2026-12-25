@@ -8,6 +8,12 @@ import { supabase } from '@/lib/supabase';
 
 const POLL_MS = 8000;
 
+/**
+ * Right after signing up, browsers and password managers (Safari, 1Password, LastPass) took the
+ * name fields for password fields and masked them. These keep them plain text inputs.
+ */
+const notAPassword = { inputMode: 'text', dataSet: { '1pIgnore': 'true', lpignore: 'true', formType: 'other' } } as object;
+
 export default function Onboarding() {
   const { refreshHousehold } = useSession();
   const [mode, setMode] = useState<'create' | 'join'>('create');
@@ -121,11 +127,29 @@ export default function Onboarding() {
         onChange={setMode}
       />
       <Card>
-        <Field label="השם שלך" value={myName} onChangeText={setMyName} placeholder="למשל: איתי" />
+        <Field
+          label="השם שלך"
+          value={myName}
+          onChangeText={setMyName}
+          placeholder="למשל: איתי"
+          secureTextEntry={false}
+          autoComplete="name"
+          textContentType="name"
+          {...notAPassword}
+        />
         {mode === 'create' ? (
-          <Field label="שם משק הבית" value={householdName} onChangeText={setHouseholdName} placeholder="למשל: הבית שלנו" />
+          <Field
+            label="שם משק הבית"
+            value={householdName}
+            onChangeText={setHouseholdName}
+            placeholder="למשל: הבית שלנו"
+            secureTextEntry={false}
+            autoComplete="off"
+            textContentType="none"
+            {...notAPassword}
+          />
         ) : (
-          <Field label="קוד הזמנה" value={code} onChangeText={setCode} autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" />
+          <Field label="קוד הזמנה" value={code} onChangeText={setCode} autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" secureTextEntry={false} autoComplete="off" textContentType="none" />
         )}
         <ErrorText>{error}</ErrorText>
         <Button title={mode === 'create' ? 'יצירה' : 'שליחת בקשה להצטרפות'} onPress={submit} loading={busy} />

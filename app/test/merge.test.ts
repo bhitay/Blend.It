@@ -37,3 +37,29 @@ test('emails: no amounts, escaped, with who and what', () => {
   assert.match(m.text, /מוזג לתוך "הבית" של a@example\.com/);
   assert.ok(!m.html.includes('href'));
 });
+
+import { historyLine, itemGroups } from '../src/lib/mergeItems';
+
+test('item by item: grouped by type with names, flags for joint and look-alike, no empty groups', () => {
+  const g = itemGroups({
+    ...moves,
+    joint_accounts: [{ source: 'a1', target: 't' }],
+    review_policies: ['p1'],
+    items: {
+      accounts: [{ id: 'a1', kind: 'bank', name: 'עו"ש לאומי' }, { id: 'a2', kind: 'study_fund', name: 'קרן השתלמות' }],
+      policies: [{ id: 'p1', type: 'health', insurer: 'הראל', product: null }],
+      incomes: [],
+      plans: [{ id: 'f1', title: 'דירה' }],
+    },
+  });
+  assert.deepEqual(g.map((x) => x.key), ['accounts', 'policies', 'plans']);
+  assert.equal(g[0].items[0].label, 'עו"ש');
+  assert.equal(g[0].items[0].detail, 'עו"ש לאומי');
+  assert.equal(g[0].items[0].flag, 'משותף, יאוחד');
+  assert.equal(g[0].items[1].detail, undefined, 'a name equal to the type is not repeated');
+  assert.equal(g[1].items[0].label, 'ביטוח בריאות');
+  assert.equal(g[1].items[0].flag, 'נראה כפול');
+  assert.deepEqual(itemGroups(moves), [], 'before migration 0018 there is no item list');
+  assert.match(historyLine(moves)!, /תנועה אחת, 12 עדכוני יתרה/);
+  assert.equal(historyLine({ ...moves, transactions: 0, snapshots: 0, imports: 0 }), null);
+});
