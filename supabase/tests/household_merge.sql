@@ -186,6 +186,35 @@ begin
   select x.code into code_c from public.create_merge_invite() x;
   reset role;
 
+  -- Who sees the open merge (0017): the two sides, each with the other's email; not C.
+  if to_regprocedure('public.my_open_merge()') is not null then
+    perform set_config('request.jwt.claims', pg_temp.claims(c), true);
+    set local role authenticated;
+    p := public.my_open_merge();
+    if p is not null and p->>'id' = mid::text then raise exception 'LEAK: a stranger sees the open merge'; end if;
+    reset role;
+    perform set_config('request.jwt.claims', pg_temp.claims(a), true);
+    set local role authenticated;
+    p := public.my_open_merge();
+    if p->>'role' <> 'inviter' or p->>'other_email' <> 'merge-b@test.invalid' or p->>'status' <> 'requested' then raise exception 'FAIL: inviter open merge %', p; end if;
+    begin
+      perform public.claim_merge_notice(mid, 'requested');
+      raise exception 'FAIL: app users can claim merge notices';
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+    perform set_config('request.jwt.claims', pg_temp.claims(b), true);
+    set local role authenticated;
+    p := public.my_open_merge();
+    if p->>'role' <> 'invitee' or p->>'other_email' <> 'merge-a@test.invalid' then raise exception 'FAIL: invitee open merge %', p; end if;
+    reset role;
+    -- Each email once.
+    if not public.claim_merge_notice(mid, 'requested') then raise exception 'FAIL: first claim'; end if;
+    if public.claim_merge_notice(mid, 'requested') then raise exception 'FAIL: email would go twice'; end if;
+    perform public.release_merge_notice(mid, 'requested');
+    if not public.claim_merge_notice(mid, 'requested') then raise exception 'FAIL: claim after release'; end if;
+  end if;
+
   -- A with a stale sign-in: refused. Fresh: the merge happens.
   perform set_config('request.jwt.claims', pg_temp.claims(a, 3600), true);
   set local role authenticated;
