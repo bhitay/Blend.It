@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { cancelMerge, confirmMerge, createMergeInvite, fetchLastMerge, fetchOpenMerge, notifyMerge, reauthenticate, type OpenMerge } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { MERGE_CODE_MINUTES, moveLines, reviewLines, type MergeRow } from '@/lib/merge';
+import { MERGE_CODE_MINUTES, reviewLines, type MergeRow } from '@/lib/merge';
+import { Callout, EmailLine, MergeItemsList } from '@/components/MergeParts';
 import { useHousehold, useSession } from '@/lib/session';
 import { formatInviteCode } from './InviteCard';
 import { Button, Card, colors, ErrorText, Field, Text, styles } from './ui';
@@ -102,20 +103,29 @@ export default function MergeCard() {
 
   // Inviter: a request is waiting.
   if (open?.role === 'inviter' && open.status === 'requested') {
-    const lines = open.summary ? moveLines(open.summary) : [];
     const review = open.summary ? reviewLines(open.summary) : [];
     return (
       <Card>
-        <Text style={{ fontWeight: '700' }}>בקשה למזג משקי בית</Text>
-        <Text>
-          {open.other_name ? `${open.other_name} ` : ''}
-          <Text style={{ fontWeight: '700', writingDirection: 'ltr' }}>{open.other_email}</Text> רוצה למזג את משק הבית שלו/ה לתוך שלך.
-        </Text>
-        <Text style={styles.muted}>{lines.length ? `יעברו אליך: ${lines.join(', ')}.` : 'אין אצלו/ה עדיין נתונים.'}</Text>
-        {review.map((r) => (
-          <Text key={r} style={[styles.muted, { fontSize: 13 }]}>• {r}</Text>
-        ))}
-        <Text style={[styles.muted, { fontSize: 13 }]}>את/ה נשאר/ת המנהל/ת, והוא/היא יראה/תראה את כל הנתונים של משק הבית. לפני המיזוג נשמר גיבוי מלא.</Text>
+        <View style={[styles.row, { gap: 8 }]}>
+          <Ionicons name="git-merge-outline" size={22} color={colors.primary} />
+          <Text style={{ fontWeight: '800', fontSize: 17, flex: 1 }}>בקשה למזג משקי בית</Text>
+        </View>
+        <View style={{ backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 4, alignItems: 'center' }}>
+          <Text style={[styles.muted, { fontSize: 13 }]}>מבקש/ת להצטרף עם כל הנתונים{open.other_name ? `: ${open.other_name}` : ''}</Text>
+          <EmailLine email={open.other_email} size={18} />
+        </View>
+        <Text style={{ fontWeight: '700' }}>מה יעבור אליך</Text>
+        {open.summary ? <MergeItemsList moves={open.summary} /> : null}
+        {review.length ? (
+          <Callout tone="warn" icon="eye-outline" title="כדאי לבדוק אחרי המיזוג">
+            {review.map((r) => (
+              <Text key={r} style={{ fontSize: 14 }}>{r}</Text>
+            ))}
+          </Callout>
+        ) : null}
+        <Callout tone="info" icon="shield-checkmark-outline" title="את/ה נשאר/ת המנהל/ת">
+          <Text style={{ fontSize: 14 }}>אחרי האישור יהיה משק בית משותף אחד. החבר/ה החדש/ה יראה/תראה את כל הנתונים שלו. לפני המיזוג נשמר גיבוי מלא.</Text>
+        </Callout>
         <ReauthFields password={password} setPassword={setPassword} code={mfa} setCode={setMfa} />
         <ErrorText>{error}</ErrorText>
         <Button
@@ -127,7 +137,7 @@ export default function MergeCard() {
               await confirmMerge(open.id);
               notifyMerge(open.id, 'merged');
               setPassword('');
-              setDone(`${open.other_email} הצטרף/ה למשק הבית, וכל הנתונים שלו/ה כאן. נשלח מייל לשניכם.`);
+              setDone('החבר/ה החדש/ה הצטרף/ה למשק הבית, וכל הנתונים שלו/ה כאן. נשלח מייל לשניכם.');
               await refreshHousehold();
             })
           }
@@ -142,9 +152,9 @@ export default function MergeCard() {
     return (
       <Card>
         <Text style={{ fontWeight: '700' }}>ממתין לאישור המיזוג</Text>
-        <Text style={styles.muted}>
-          ביקשת למזג את משק הבית שלך לתוך "{open.household_name}" של {open.other_email}. המיזוג יקרה כשיאשר/תאשר. הבקשה בתוקף 24 שעות.
-        </Text>
+        <Text style={styles.muted}>ביקשת למזג את משק הבית שלך לתוך "{open.household_name}". המיזוג יקרה כשיאשר/תאשר:</Text>
+        <EmailLine email={open.other_email} />
+        <Text style={[styles.muted, { fontSize: 13 }]}>הבקשה בתוקף 24 שעות. עד אז שום דבר לא זז.</Text>
         <ErrorText>{error}</ErrorText>
         <Button title="ביטול הבקשה" variant="danger" loading={busy} onPress={() => run(async () => { await cancelMerge(open.id); await load(); })} />
       </Card>

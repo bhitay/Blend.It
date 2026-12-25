@@ -110,7 +110,20 @@ const merge = {
     inviter_name: 'דנה',
     inviter_email: 'dana@example.com',
     expires_at: '2026-12-31T00:00:00Z',
-    moves: { accounts: 3, snapshots: 5, transactions: 40, policies: 2, incomes: 1, plans: 0, imports: 1, joint_accounts: [{ source: 'x', target: 'y' }], review_policies: ['p1'], review_accounts: [] },
+    moves: { accounts: 3, snapshots: 5, transactions: 40, policies: 2, incomes: 1, plans: 0, imports: 1, joint_accounts: [{ source: 'x', target: 'y' }], review_policies: ['p1'], review_accounts: [],
+      items: {
+        accounts: [
+          { id: 'x', kind: 'bank', name: 'עו"ש לאומי' },
+          { id: 'k1', kind: 'study_fund', name: 'קרן השתלמות טסט 2' },
+          { id: 'k2', kind: 'pension', name: 'פנסיה מגדל' },
+        ],
+        policies: [
+          { id: 'p1', type: 'health', insurer: 'הראל', product: 'בריאות פלוס' },
+          { id: 'p2', type: 'life', insurer: 'מנורה', product: null },
+        ],
+        incomes: [{ id: 'i1', type: 'salary', label: 'משכורת דנה' }],
+        plans: [],
+      } },
   },
 };
 await page.route('**/api/merge', (route) => {
@@ -677,7 +690,10 @@ await step('household merge: enter a code, see who and what, confirm with the wo
   await page.getByText('dana@example.com', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
   await page.getByText('מכירים את הכתובת הזו', { exact: false }).locator('visible=true').last().waitFor();
   await page.getByText('חשבון משותף אחד', { exact: false }).locator('visible=true').last().waitFor();
+  await page.getByText('קרן השתלמות טסט 2', { exact: true }).locator('visible=true').last().waitFor();
+  await page.getByText('אחרי המיזוג לא יהיה לך יותר משק בית משלך', { exact: true }).locator('visible=true').last().waitFor();
   await shot('view-merge-preview');
+  await page.screenshot({ path: `${SHOTS}/view-merge-preview-full.png`, fullPage: true });
   await page.locator('input:visible').nth(0).fill('מיזוג');
   await page.locator('input[type="password"]:visible').last().fill('password123');
   await tap('שליחת בקשת מיזוג');
@@ -690,7 +706,11 @@ await step('household merge: enter a code, see who and what, confirm with the wo
 
   // The inviter: the request shows on the household screen; approve with the password.
   merge.open = { id: 'm1', status: 'requested', role: 'inviter', code_expires_at: null, requested_at: '2026-12-25T10:00:00Z', summary: merge.preview.moves, household_name: 'הבית שלנו', other_email: 'dana@example.com', other_name: 'דנה' };
-  await page.goto(`${BASE}/settings/household`, { waitUntil: 'networkidle' });
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1000);
+  await page.getByText('בקשת מיזוג מחכה לאישור שלך', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await shot('view-merge-home-banner');
+  await page.getByText('בקשת מיזוג מחכה לאישור שלך', { exact: true }).locator('visible=true').last().click();
   await settle(1000);
   await page.getByText('בקשה למזג משקי בית', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
   await shot('view-merge-request');
@@ -754,6 +774,10 @@ await step('sign-up: a code from the email, then a household of their own; the a
   if (calls.notice !== 1) throw new Error(`admin notice calls: ${calls.notice}`);
   await p2.getByText('אימות האימייל').waitFor({ state: 'detached', timeout: 5000 });
   await p2.screenshot({ path: `${SHOTS}/view-signup-done.png` });
+  // The name fields must not look like password fields to browsers / password managers.
+  const nameInputs = await p2.locator('input:visible').evaluateAll((els) => els.map((e) => [e.type, e.autocomplete, e.dataset.lpignore]));
+  if (!nameInputs.length || nameInputs.some(([type, ac, lp]) => type === 'password' || /password/.test(ac) || lp !== 'true'))
+    throw new Error(`onboarding inputs look like passwords: ${JSON.stringify(nameInputs)}`);
   await ctx.close();
 });
 

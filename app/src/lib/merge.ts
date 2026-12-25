@@ -16,6 +16,8 @@ export type MergeMoves = {
   joint_accounts: { source: string; target: string }[];
   review_policies: string[];
   review_accounts: string[];
+  /** Item by item, type and name only (0018; absent before it ran). */
+  items?: unknown;
 };
 
 export type MergePreview = {

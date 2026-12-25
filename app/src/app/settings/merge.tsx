@@ -3,9 +3,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ReauthFields } from '@/components/MergeCard';
+import { Callout, EmailLine, MergeItemsList } from '@/components/MergeParts';
 import { Button, Card, colors, ErrorText, Field, Screen, Text, styles } from '@/components/ui';
 import { notifyMerge, previewMerge, reauthenticate, requestMerge } from '@/lib/api';
-import { isMergeWord, MERGE_WORD, moveLines, reviewLines, type MergePreview } from '@/lib/merge';
+import { isMergeWord, MERGE_WORD, reviewLines, type MergePreview } from '@/lib/merge';
 
 /**
  * The invitee: enter the merge code → see exactly what happens and with whom → type the word
@@ -37,13 +38,15 @@ export default function MergeScreen() {
     return (
       <Screen>
         <Card>
-          <View style={styles.row}>
-            <Ionicons name="paper-plane-outline" size={22} color={colors.primary} />
-            <Text style={{ fontWeight: '700', flex: 1 }}>הבקשה נשלחה</Text>
+          <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+            <Ionicons name="paper-plane-outline" size={36} color={colors.primary} />
+            <Text style={{ fontWeight: '800', fontSize: 18 }}>הבקשה נשלחה</Text>
+            <Text style={[styles.muted, { textAlign: 'center' }]}>עכשיו צריך לאשר אותה באפליקציה:</Text>
+            <EmailLine email={preview.inviter_email} />
           </View>
-          <Text style={styles.muted}>
-            {preview.inviter_email} צריך/ה לאשר את המיזוג באפליקציה. עד אז שום דבר לא זז. אפשר לבטל במסך משק הבית.
-          </Text>
+          <Callout tone="info" icon="time-outline" title="עד האישור שום דבר לא זז">
+            <Text style={styles.muted}>הבקשה בתוקף 24 שעות. אפשר לבטל אותה במסך משק הבית.</Text>
+          </Callout>
           <Button title="חזרה למשק הבית" onPress={() => router.back()} />
         </Card>
       </Screen>
@@ -64,28 +67,36 @@ export default function MergeScreen() {
     );
   }
 
-  const lines = moveLines(preview.moves);
   const review = reviewLines(preview.moves);
   return (
     <Screen>
       <Card>
-        <Text style={{ fontWeight: '700' }}>מיזוג לתוך "{preview.household_name}"</Text>
-        <Text style={styles.muted}>המנהל/ת של משק הבית הזה:</Text>
-        <Text selectable style={{ fontSize: 20, fontWeight: '800', textAlign: 'center', writingDirection: 'ltr', color: colors.primary }}>
-          {preview.inviter_email}
-        </Text>
-        {preview.inviter_name ? <Text style={[styles.muted, { textAlign: 'center' }]}>{preview.inviter_name}</Text> : null}
-        <Text style={{ fontWeight: '700', color: colors.negative }}>מכירים את הכתובת הזו? אם לא, אל תמשיכו.</Text>
+        <Text style={[styles.muted, { textAlign: 'center' }]}>מיזוג לתוך משק הבית</Text>
+        <Text style={{ fontWeight: '800', fontSize: 20, textAlign: 'center' }}>{preview.household_name}</Text>
+        <View style={{ backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 4, alignItems: 'center' }}>
+          <Text style={[styles.muted, { fontSize: 13 }]}>שמנוהל על ידי{preview.inviter_name ? ` ${preview.inviter_name}` : ''}</Text>
+          <EmailLine email={preview.inviter_email} size={19} />
+        </View>
+        <Callout tone="danger" icon="alert-circle-outline" title="מכירים את הכתובת הזו? אם לא, עצרו כאן." />
       </Card>
 
       <Card>
-        <Text style={{ fontWeight: '700' }}>מה יקרה</Text>
-        <Text>• {lines.length ? `יעברו: ${lines.join(', ')}.` : 'אין אצלך עדיין נתונים.'}</Text>
-        <Text>• אחרי המיזוג {preview.inviter_email} ינהל/תנהל את משק הבית ויראה/תראה את כל הנתונים שלך. את/ה תהיה/י חבר/ה בו.</Text>
-        <Text>• משק הבית הנוכחי שלך ייסגר. לפני המיזוג נשמר גיבוי מלא.</Text>
-        {review.map((r) => (
-          <Text key={r}>• {r}</Text>
-        ))}
+        <Text style={{ fontWeight: '800', fontSize: 17 }}>מה יעבור</Text>
+        <MergeItemsList moves={preview.moves} />
+        {review.length ? (
+          <Callout tone="warn" icon="eye-outline" title="כדאי לבדוק אחרי המיזוג">
+            {review.map((r) => (
+              <Text key={r} style={{ fontSize: 14 }}>{r}</Text>
+            ))}
+          </Callout>
+        ) : null}
+      </Card>
+
+      <Card>
+        <Callout tone="warn" icon="home-outline" title="אחרי המיזוג לא יהיה לך יותר משק בית משלך">
+          <Text style={{ fontSize: 14 }}>יהיה רק משק הבית המשותף. המנהל/ת יראה/תראה את כל הנתונים שלך, ואת/ה תהיה/י חבר/ה בו.</Text>
+          <Text style={{ fontSize: 14 }}>לפני המיזוג נשמר גיבוי מלא של משק הבית שלך.</Text>
+        </Callout>
       </Card>
 
       <Card>
