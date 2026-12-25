@@ -690,7 +690,7 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ text: 'מעלים את הדוח מהר הביטוח: ביטוחים ← ייבוא מהר הביטוח. שם גם רואים שאתם משלמים 450 ₪ בחודש.', action: { label: 'ייבוא מהר הביטוח', href: '/insurance/import' } }),
+      body: JSON.stringify({ text: '**מעלים את הדוח** מהר הביטוח:\n- ביטוחים ← ייבוא מהר הביטוח.\n- שם גם רואים שאתם משלמים 450 ₪ בחודש.', action: { label: 'ייבוא מהר הביטוח', href: '/insurance/import' } }),
     });
   });
   await page.goto(BASE, { waitUntil: 'networkidle' });
@@ -709,6 +709,11 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   await page.getByText('פתח: ייבוא מהר הביטוח').last().waitFor({ timeout: 5000 });
   const sent = asked.at(-1)?.messages;
   if (!sent || sent.length !== 1 || sent[0].role !== 'user' || sent[0].text !== 'איפה מעלים דוח ביטוח?') throw new Error(`sent: ${JSON.stringify(asked)}`);
+  // Markdown is rendered: no raw asterisks, the bullets are list rows, the bold is bold.
+  const answer = await page.getByLabel('תשובה', { exact: true }).last().innerText();
+  if (/\*/.test(answer) || !answer.includes('•')) throw new Error(`raw markdown in the answer: ${answer}`);
+  const bold = await page.getByText('מעלים את הדוח', { exact: true }).last().evaluate((el) => getComputedStyle(el).fontWeight);
+  if (Number(bold) < 600) throw new Error(`bold not rendered (${bold})`);
   await shot('view-chat-answer');
   // iPhone keyboard (web), as a real iPhone reports it: innerHeight shrinks too, and the page
   // scrolls. The input must sit right above the keyboard and the header stay on screen.

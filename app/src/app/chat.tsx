@@ -3,6 +3,7 @@
 // Nothing here is saved: closing the screen clears the conversation.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { parseChatMarkdown } from '@/lib/chatMarkdown';
 import { router, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -100,7 +101,11 @@ export default function ChatScreen() {
                 borderColor: colors.border,
               }}
             >
-              <PrivateText style={{ lineHeight: 22, color: e.error ? colors.negative : colors.text }}>{e.text}</PrivateText>
+              {e.role === 'user' || e.error ? (
+                <PrivateText style={{ lineHeight: 22, color: e.error ? colors.negative : colors.text }}>{e.text}</PrivateText>
+              ) : (
+                <AssistantText text={e.text} />
+              )}
               {e.action && (
                 <Pressable
                   accessibilityRole="button"
@@ -172,7 +177,7 @@ export default function ChatScreen() {
               opacity: busy || !draft.trim() ? 0.4 : pressed ? 0.85 : 1,
             })}
           >
-            <Ionicons name="arrow-up" size={22} color={colors.onPrimary} />
+            <Ionicons name="arrow-back" size={22} color={colors.onPrimary} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -180,3 +185,31 @@ export default function ChatScreen() {
   );
 }
 
+
+/** The assistant's answer: bold and bullet lists rendered, no raw markdown symbols. Amounts stay in PrivateText. */
+function AssistantText({ text }: { text: string }) {
+  const lines = parseChatMarkdown(text);
+  return (
+    <View style={{ gap: 4 }}>
+      {lines.map((line, i) => {
+        if (!line.spans.length) return <View key={i} style={{ height: 6 }} />;
+        const body = (
+          <Text style={{ flex: line.kind === 'text' ? undefined : 1, lineHeight: 22, color: colors.text }}>
+            {line.spans.map((sp, j) => (
+              <PrivateText key={j} style={{ lineHeight: 22, color: colors.text, fontWeight: sp.bold ? '700' : undefined }}>
+                {sp.text}
+              </PrivateText>
+            ))}
+          </Text>
+        );
+        if (line.kind === 'text') return <View key={i}>{body}</View>;
+        return (
+          <View key={i} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+            <Text style={{ lineHeight: 22, color: colors.muted, minWidth: 12 }}>{line.kind === 'bullet' ? '•' : line.marker}</Text>
+            {body}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
