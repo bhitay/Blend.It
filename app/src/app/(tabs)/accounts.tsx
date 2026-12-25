@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
+import { tabOfKind } from '@/lib/reportDue';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
 import { colors, display, isDark, Loading, ErrorText, styles, Text } from '@/components/ui';
@@ -67,7 +68,7 @@ export default function Accounts() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         <ErrorText>{saveError}</ErrorText>
-        <DueReportsCard accounts={accounts} compact />
+        <DueReportsCard accounts={accounts.filter((a) => tabOfKind(a.kind) === 'accounts')} compact />
         {groups.map((g) => (
           <GroupCard key={g.id} group={g} accounts={accounts} unlinked={unlinked} members={members} onAdd={setAdding} />
         ))}

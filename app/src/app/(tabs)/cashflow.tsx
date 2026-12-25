@@ -13,7 +13,9 @@ import { MonthlyInsights } from '@/components/MonthlyInsights';
 import { OwnerBadge } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
 import { Button, Card, colors, display, ErrorText, isDark, Loading, SectionTitle, styles, Text } from '@/components/ui';
+import { DueReportsCard } from '@/components/DueReports';
 import { fetchAccounts, fetchCardTransactions, fetchIncomeMonths, fetchIncomes, isMissingTable, type Account } from '@/lib/api';
+import { tabOfKind } from '@/lib/reportDue';
 import { monthChanges, type MonthChanges } from '@/lib/changes';
 import { addMonths, monthFlow, monthOf, monthTitle, type FlowLine, type IncomeLine, type IncomeMonth, type RecurringIncome } from '@/lib/cashflow';
 import { useDueReports } from '@/lib/dueReports';
@@ -82,6 +84,7 @@ export default function CashFlow() {
         }
       >
         <ErrorText>{error}</ErrorText>
+        <DueReportsCard accounts={data.accounts.filter((a) => tabOfKind(a.kind) === 'cashflow')} />
 
         {/* Month: older on the right (start of a Hebrew line), newer on the left. */}
         <View style={[styles.row, { justifyContent: 'center', gap: 18 }]}>

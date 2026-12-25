@@ -155,3 +155,33 @@ export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today
     })
     .sort((x, y) => rank[x.status] - rank[y.status] || x.availableFrom.localeCompare(y.availableFrom));
 }
+
+// --- tab badges -----------------------------------------------------------------------
+
+/** Bank and card reports are uploaded from the תזרים tab; everything else from הון. */
+export type BadgeTab = 'accounts' | 'cashflow';
+const CASHFLOW_KINDS: AccountKind[] = ['bank', 'credit_card'];
+
+export function tabOfKind(kind: AccountKind | undefined): BadgeTab {
+  return kind && CASHFLOW_KINDS.includes(kind) ? 'cashflow' : 'accounts';
+}
+
+/**
+ * The red number on each tab: reports already out and those coming within days (the same ones
+ * the home screen lists), counted on the tab where they're uploaded.
+ */
+export function tabBadges(items: DueItem[], kindOf: (accountId: string) => AccountKind | undefined): Record<BadgeTab, number> {
+  const counts: Record<BadgeTab, number> = { accounts: 0, cashflow: 0 };
+  for (const i of items) {
+    if (i.status === 'ok') continue;
+    const kind = kindOf(i.accountId);
+    if (!kind) continue;
+    counts[tabOfKind(kind)]++;
+  }
+  return counts;
+}
+
+/** "תזרים, דוח אחד לעדכון" for screen readers. */
+export function badgeLabel(title: string, n: number): string {
+  return n === 0 ? title : n === 1 ? `${title}, דוח אחד לעדכון` : `${title}, ${n} דוחות לעדכון`;
+}

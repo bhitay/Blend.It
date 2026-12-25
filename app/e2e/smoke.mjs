@@ -708,6 +708,23 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   await shot('view-chat-opened');
 });
 
+await step('tab badges: each due report counted on the tab where it is uploaded', async () => {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
+  const labels = await page.locator('[role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  console.log('      tabs:', JSON.stringify(labels));
+  const cash = labels.find((l) => l?.startsWith('תזרים'));
+  const acc = labels.find((l) => l?.startsWith('הון'));
+  // Fixture: only the bank's monthly statement is due. It belongs to תזרים, not הון (where it used to count).
+  if (cash !== 'תזרים, דוח אחד לעדכון') throw new Error(`תזרים tab: ${cash}`);
+  if (acc !== 'הון') throw new Error(`הון tab: ${acc}`);
+  await shot('view-tab-badges');
+  await page.locator('[role="tab"][aria-label^="תזרים"]').click();
+  await settle(1200);
+  await page.getByText('לעדכון', { exact: false }).first().waitFor({ timeout: 3000 }).catch(() => {});
+  await shot('view-cashflow-due');
+});
+
 await step('household merge: enter a code, see who and what, confirm with the word and password; the inviter approves', async () => {
   const passwordGrants = [];
   const onReq = (r) => {

@@ -52,6 +52,7 @@ How the app works:
   Each heading in the הון tab also has an upload button. To update one account, open it and use the ⋯ menu.
 - Insurance report: export the Excel from the הר הביטוח site, then ביטוחים → ייבוא מהר הביטוח (screen insurance_import).
 - Card / bank spending: upload the Excel in תזרים or with +. Recurring income: תזרים → הכנסה קבועה.
+- A red number on a bottom tab = reports waiting to be uploaded there, now or within days: bank and card statements on תזרים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.
 - Hiding amounts: the eye icon at the top. Light / dark mode: הגדרות → תצוגה.
 - Family members: ☰ → הגדרות → משק הבית (screen household). Someone with no data of their own joins with an invite code (הוספת חבר).
 - Merging two households (two user accounts that each already have data), on the same screen, card "מיזוג עם משק בית אחר":

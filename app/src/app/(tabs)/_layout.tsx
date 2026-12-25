@@ -6,12 +6,13 @@ import { PrivacyToggle } from '@/components/PrivateText';
 import { colors, fonts } from '@/components/ui';
 import { View } from 'react-native';
 import { useDueReports } from '@/lib/dueReports';
+import { badgeLabel } from '@/lib/reportDue';
 
 // Bottom bar: בית, הון, [+], תזרים, ביטוחים (components/GlassTabBar.tsx draws it and the "+" in
 // the middle). Settings and the rest live in the three-line menu at the top (components/HeaderMenu.tsx).
 
 export default function TabsLayout() {
-  const { dueCount } = useDueReports();
+  const { badges } = useDueReports();
   return (
     <Tabs
       tabBar={(props) => <GlassTabBar {...props} />}
@@ -36,11 +37,18 @@ export default function TabsLayout() {
         name="accounts"
         options={{
           title: 'הון',
-          tabBarBadge: dueCount > 0 ? dueCount : undefined,
-          tabBarAccessibilityLabel: dueCount === 0 ? 'הון' : dueCount === 1 ? 'הון, דוח אחד לעדכון' : `הון, ${dueCount} דוחות לעדכון`,
+          tabBarBadge: badges.accounts > 0 ? badges.accounts : undefined,
+          tabBarAccessibilityLabel: badgeLabel('הון', badges.accounts),
         }}
       />
-      <Tabs.Screen name="cashflow" options={{ title: 'תזרים' }} />
+      <Tabs.Screen
+        name="cashflow"
+        options={{
+          title: 'תזרים',
+          tabBarBadge: badges.cashflow > 0 ? badges.cashflow : undefined,
+          tabBarAccessibilityLabel: badgeLabel('תזרים', badges.cashflow),
+        }}
+      />
       <Tabs.Screen name="insurance" options={{ title: 'ביטוחים' }} />
     </Tabs>
   );
