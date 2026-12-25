@@ -622,6 +622,58 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   await shot('view-chat-opened');
 });
 
+await step('sign-up: a code from the email, then a household of their own; the admin is told', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p2 = await ctx.newPage();
+  p2.on('pageerror', (e) => problems.push(`page error (sign-up): ${e.message}`));
+  const calls = { signup: null, verify: [], notice: 0 };
+  const newUser = { id: 'u-new', aud: 'authenticated', role: 'authenticated', email: 'new@example.com', created_at: new Date().toISOString(), app_metadata: {}, user_metadata: {} };
+  await p2.route('**/api/signup', (route) => {
+    calls.notice++;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ notified: true }) });
+  });
+  await p2.route('https://mock.supabase.co/**', (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const json = (x, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(x) });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (path === '/auth/v1/signup') {
+      calls.signup = req.postDataJSON();
+      return json(newUser); // email confirmation on: a user, no session
+    }
+    if (path === '/auth/v1/verify') {
+      const body = req.postDataJSON();
+      calls.verify.push(body);
+      if (body.token !== '123456') return json({ code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }, 403);
+      return json({ access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r2', user: newUser });
+    }
+    if (path === '/auth/v1/user') return json(newUser);
+    if (path.startsWith('/auth/v1/')) return json({});
+    return json([]); // a brand-new user: no household, no data
+  });
+  await p2.goto(BASE, { waitUntil: 'networkidle' });
+  await p2.getByText('אין לך משתמש? הרשמה', { exact: true }).click();
+  const inputs = p2.locator('input');
+  await inputs.nth(0).fill('new@example.com');
+  await inputs.nth(1).fill('a-long-password-1');
+  await p2.getByText('יצירת משתמש', { exact: true }).click();
+  await p2.getByText('אימות האימייל').waitFor({ timeout: 5000 });
+  if (calls.signup?.email !== 'new@example.com') throw new Error(`sign-up sent: ${JSON.stringify(calls.signup)}`);
+  await p2.screenshot({ path: `${SHOTS}/view-signup-code.png` });
+  await p2.locator('input').first().fill('111111');
+  await p2.getByText('אישור', { exact: true }).click();
+  await p2.getByText('הקוד שגוי או שפג תוקפו').waitFor({ timeout: 5000 });
+  await p2.locator('input').first().fill('123456');
+  await p2.getByText('אישור', { exact: true }).click();
+  await p2.waitForTimeout(2500);
+  const last = calls.verify.at(-1);
+  if (last?.type !== 'email' || last?.email !== 'new@example.com') throw new Error(`verify sent: ${JSON.stringify(last)}`);
+  if (calls.notice !== 1) throw new Error(`admin notice calls: ${calls.notice}`);
+  await p2.getByText('אימות האימייל').waitFor({ state: 'detached', timeout: 5000 });
+  await p2.screenshot({ path: `${SHOTS}/view-signup-done.png` });
+  await ctx.close();
+});
+
 await browser.close();
 
 if (problems.length) {

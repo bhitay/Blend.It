@@ -18,85 +18,20 @@
 //   CRON_SECRET               – any long random string; Vercel Cron sends it
 //   SUPABASE_SERVICE_ROLE_KEY – Supabase secret key: the daily job reads every opted-in household
 //   APP_URL (optional)        – the app's address for the links; default: the production URL
+//   ADMIN_NOTIFY_EMAIL (optional) – gets an email about every new user (api/signup.ts, and a daily catch-up here)
 //
 // What goes in an email: account names, which report is missing and links. Never amounts.
 // Insurance renewals (migration 0012) go in their own email: a month and a week before the
 // renewal date, with the type and company only.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createHash, timingSafeEqual } from 'node:crypto';
-import nodemailer from 'nodemailer';
+import { admin, appUrl, env, json, missingConfig, missingNames, sameSecret, sendEmail, supabaseUrl, todayInIsrael } from './_mail';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
 import type { AccountKind } from '../src/lib/accountKinds';
 import { reportGuide } from '../src/lib/reportGuide';
 import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
+import { buildSignupEmail, supabaseUsersUrl, usersToNotify, type NewUser } from '../src/lib/signupNotice';
 import { buildRenewalEmail, planRenewals, type Policy, type RenewalLogRow } from '../src/lib/insurance';
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
-
-/** Today's date in Israel (the job runs early in the morning UTC). */
-function todayInIsrael(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
-}
-
-function appUrl(): string {
-  const explicit = process.env.APP_URL?.trim().replace(/\/$/, '');
-  if (explicit) return explicit;
-  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  return prod ? `https://${prod}` : '';
-}
-
-function supabaseUrl(): string | null {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-  return url ? new URL(url).origin : null;
-}
-
-function admin(): SupabaseClient | null {
-  const url = supabaseUrl();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
-/** Constant-time comparison (through hashes, so the lengths don't matter either). */
-function sameSecret(a: string, b: string): boolean {
-  const h = (s: string) => createHash('sha256').update(s).digest();
-  return timingSafeEqual(h(a), h(b));
-}
-
-const env = (k: string) => process.env[k]?.trim() ?? '';
-const useGmail = () => Boolean(env('GMAIL_USER') && env('GMAIL_APP_PASSWORD'));
-
-function missingNames(): string[] {
-  const mail = env('RESEND_API_KEY') && !env('GMAIL_USER') && !env('GMAIL_APP_PASSWORD') ? ['EMAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD'];
-  return [...mail, 'SUPABASE_SERVICE_ROLE_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_KEY'].filter((k) => !env(k));
-}
-
-function missingConfig(): string | null {
-  const missing = missingNames();
-  return missing.length ? `Missing on the server: ${missing.join(', ')}` : null;
-}
-
-type Email = { subject: string; html: string; text: string };
-
-let gmail: ReturnType<typeof nodemailer.createTransport> | null = null;
-
-async function sendEmail(to: string, email: Email): Promise<void> {
-  if (useGmail()) {
-    // Google's SMTP over TLS, signed in with an app password.
-    gmail ??= nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: env('GMAIL_USER'), pass: env('GMAIL_APP_PASSWORD').replace(/\s+/g, '') } });
-    await gmail.sendMail({ from: { name: 'BlendIt', address: env('GMAIL_USER') }, to, subject: email.subject, html: email.html, text: email.text });
-    return;
-  }
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: email.subject, html: email.html, text: email.text }),
-  });
-  if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
-}
 
 type Member = { user_id: string; household_id: string };
 type AccountRow = { id: string; name: string; kind: string; institution: string | null; archived: boolean; details: { report_frequency?: string | null } | null };
@@ -174,6 +109,31 @@ async function sendRenewals(db: SupabaseClient, householdId: string, list: Membe
   return { sent, failed };
 }
 
+/**
+ * New users the admin wasn't told about yet (e.g. the app's call right after sign-up failed, or
+ * someone signed up outside the app): one email with all of them. Skipped quietly without
+ * ADMIN_NOTIFY_EMAIL or before migration 0015.
+ */
+async function notifyNewUsers(db: SupabaseClient): Promise<number> {
+  const to = env('ADMIN_NOTIFY_EMAIL');
+  if (!to) return 0;
+  const notices = await db.from('signup_notices').select('user_id');
+  if (notices.error) return 0;
+  const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw new Error(error.message);
+  const fresh = usersToNotify((data.users ?? []) as NewUser[], new Set((notices.data ?? []).map((n) => n.user_id as string)), new Date());
+  if (!fresh.length) return 0;
+  const claim = await db.from('signup_notices').insert(fresh.map((u) => ({ user_id: u.id })));
+  if (claim.error) throw new Error(claim.error.message);
+  try {
+    await sendEmail(to, buildSignupEmail(fresh, supabaseUsersUrl(env('EXPO_PUBLIC_SUPABASE_URL'))));
+  } catch (e) {
+    await db.from('signup_notices').delete().in('user_id', fresh.map((u) => u.id));
+    throw e;
+  }
+  return fresh.length;
+}
+
 // --- daily job -------------------------------------------------------------------
 
 export async function GET(request: Request): Promise<Response> {
@@ -231,8 +191,14 @@ export async function GET(request: Request): Promise<Response> {
       console.error('reminder failed for a household', (e as Error).message);
     }
   }
+  let newUsers = 0;
+  try {
+    newUsers = await notifyNewUsers(db);
+  } catch (e) {
+    console.error('new-user notice failed', (e as Error).message);
+  }
   // Counts only: no emails or names in the response or the logs.
-  return json(200, { today, households: byHousehold.size, sent, failed });
+  return json(200, { today, households: byHousehold.size, sent, failed, newUsers });
 }
 
 // --- sample email from Settings ------------------------------------------------------

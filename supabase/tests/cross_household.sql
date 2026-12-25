@@ -110,5 +110,50 @@ begin
   reset role;
 end $$;
 
+-- A user who just signed up (no household yet): sees nothing, can't put themselves into a family,
+-- and once they create their own household, they see only that one.
+insert into auth.users (id, email) values ('00000000-0000-4000-a000-0000000000cc', 'new-signup@test.invalid');
+do $$
+declare
+  n int;
+  h uuid;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-0000000000cc","role":"authenticated","aal":"aal1"}', true);
+  set local role authenticated;
+  foreach h in array array['00000000-0000-4000-b000-00000000000a'::uuid, '00000000-0000-4000-b000-00000000000b'::uuid] loop
+    begin
+      insert into public.household_members (household_id, user_id, display_name) values (h, auth.uid(), 'x');
+      raise exception 'LEAK: a new user joined a family without an invite';
+    exception when insufficient_privilege or check_violation then null;
+    end;
+  end loop;
+  select count(*) into n from public.households;
+  if n > 0 then raise exception 'LEAK: a new user sees % household(s)', n; end if;
+  select count(*) into n from public.account_balances;
+  if n > 0 then raise exception 'LEAK: a new user sees % account(s)', n; end if;
+  select count(*) into n from public.insurance_policies;
+  if n > 0 then raise exception 'LEAK: a new user sees % policy(ies)', n; end if;
+  select count(*) into n from public.household_members;
+  if n > 0 then raise exception 'LEAK: a new user sees % member(s)', n; end if;
+
+  perform public.create_household('הבית החדש', 'חדש');
+  select count(*) into n from public.households;
+  if n <> 1 then raise exception 'after creating a household the new user sees % households', n; end if;
+  select count(*) into n from public.account_balances;
+  if n > 0 then raise exception 'LEAK: the new household sees % account(s) of others', n; end if;
+  select count(*) into n from public.household_members;
+  if n <> 1 then raise exception 'LEAK: the new household sees % member(s)', n; end if;
+  reset role;
+end $$;
+
+-- The sign-up log (migration 0015) is for the server only.
+do $$
+begin
+  if to_regclass('public.signup_notices') is null then return; end if;
+  if has_table_privilege('authenticated', 'public.signup_notices', 'select') or has_table_privilege('anon', 'public.signup_notices', 'select') then
+    raise exception 'LEAK: app users can read signup_notices';
+  end if;
+end $$;
+
 select 'cross-household isolation: OK' as result;
 rollback;
