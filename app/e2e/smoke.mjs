@@ -66,6 +66,8 @@ const incomes = [];
 const plans = [];
 let saves = []; // writes that save an upload (account, transactions)
 let policyWrites = '';
+let householdReads = 0; // GET /households, to catch a refresh loop
+let restCalls = 0; // every database call, to catch any screen that keeps reloading
 const HAR = [
   ['פירוט הביטוחים שלך'],
   ['תעודת זהות', 'ענף ראשי', 'ענף (משני)', 'סוג מוצר', 'חברה', 'תקופת ביטוח', 'פרטים נוספים', 'פרמיה בש"ח', 'סוג פרמיה', 'מספר פוליסה', 'סיווג תכנית'],
@@ -145,6 +147,7 @@ await page.route('https://mock.supabase.co/**', async (route) => {
   };
   const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '');
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  if (p.startsWith('/rest/v1/')) restCalls++;
   if (p === '/auth/v1/token') return json({ access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
   if (p === '/auth/v1/user') return json(user);
   if (p.startsWith('/auth/v1/')) return json({});
@@ -153,6 +156,7 @@ await page.route('https://mock.supabase.co/**', async (route) => {
     return json((url.searchParams.get('select') ?? '').includes('households') ? [{ households: household }] : members);
   }
   if (p === '/rest/v1/households') {
+    if (req.method() === 'GET') householdReads++;
     if (req.method() === 'PATCH') Object.assign(household, req.postDataJSON());
     return rows([household]);
   }
@@ -329,6 +333,10 @@ await step('reminders page: email on top, every report in full, how often + how 
   await tap('תזכורות');
   await settle(900);
   await page.getByText('לשלוח תזכורות במייל').first().waitFor({ timeout: 4000 });
+  // Sitting on the page must not keep reloading (a refresh loop freezes the phone).
+  const before = householdReads;
+  await settle(3000);
+  if (householdReads - before > 2) throw new Error(`refresh loop: ${householdReads - before} household reads in 3s on an idle page`);
   if (await page.getByText('הצגת כל הסוגים', { exact: false }).count()) throw new Error('still has a "show all" button');
   // Every kind is listed (the fixture has no study fund or loan), and insurance too.
   for (const name of ['קרן השתלמות', 'הלוואה', 'ביטוחים (עדכון מהר הביטוח)']) {
@@ -748,6 +756,14 @@ await step('tab badges: each due report counted on the tab where it is uploaded'
   await settle(1200);
   await page.getByText('לעדכון', { exact: false }).first().waitFor({ timeout: 3000 }).catch(() => {});
   await shot('view-cashflow-due');
+  // Idle tabs don't keep reloading.
+  for (const tab of ['תזרים', 'הון', 'ביטוחים', 'דף הבית']) {
+    if (tab !== 'תזרים') await page.locator(`[role="tab"][aria-label^="${tab === 'דף הבית' ? 'דף הבית' : tab}"]`).click();
+    await settle(1500);
+    const before = restCalls;
+    await settle(3000);
+    if (restCalls - before > 3) throw new Error(`${tab}: ${restCalls - before} database calls in 3s while idle`);
+  }
 });
 
 await step('household merge: enter a code, see who and what, confirm with the word and password; the inviter approves', async () => {
