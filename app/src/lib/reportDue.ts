@@ -86,8 +86,6 @@ export function leadDays(kind: ReminderKey, frequency: Frequency, household: Kin
   return typeof set === 'number' && Number.isInteger(set) && set >= NO_REMINDER && set <= 365 ? set : builtInLead(kind, frequency);
 }
 
-/** Early emails go out only for a reminder a week or more ahead; shorter ones stay in the app. */
-export const EARLY_EMAIL_MIN_DAYS = 7;
 
 const GRACE_DAYS: Record<Exclude<Frequency, 'none'>, number> = { monthly: 3, quarterly: 45, yearly: 60 };
 export const SOON_DAYS = 10;

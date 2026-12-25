@@ -13,22 +13,22 @@ const item = (accountId: string, label: string, status: DueItem['status'] = 'due
   lastPeriodEnd: '2026-06-30',
 });
 
-test('first email when a report becomes due; nothing for "soon"', () => {
-  const p = planReminder([item('a', 'דוח רבעון 3/2026'), item('b', 'דוח נובמבר', 'soon')], [], '2026-12-06');
+test('due and "soon" reports go into one email; "ok" ones are left out', () => {
+  const p = planReminder([item('a', 'דוח רבעון 3/2026'), item('b', 'דוח נובמבר', 'soon'), item('c', 'y', 'ok')], [], '2026-12-06');
   assert.equal(p.send, true);
-  assert.deepEqual(p.items.map((i) => [i.item.accountId, i.isNew]), [['a', true]]);
-  assert.equal(planReminder([item('b', 'x', 'soon')], [], '2026-12-06').send, false);
+  assert.deepEqual(p.items.map((i) => [i.item.accountId, !!i.early]), [['a', false], ['b', true]]);
+  assert.equal(planReminder([item('c', 'y', 'ok')], [], '2026-12-06').send, false);
 });
 
-test('no repeat within a week; a weekly reminder after that; a new report sends at once', () => {
+test('one email per report: never repeated, the next period is new', () => {
   const log = [{ account_id: 'a', label: 'דוח רבעון 3/2026', last_sent_at: '2026-12-01T05:00:00Z' }];
   assert.equal(planReminder([item('a', 'דוח רבעון 3/2026')], log, '2026-12-06').send, false);
-  assert.equal(planReminder([item('a', 'דוח רבעון 3/2026')], log, '2026-12-08').send, true);
+  assert.equal(planReminder([item('a', 'דוח רבעון 3/2026')], log, '2027-01-30').send, false);
   const withNew = planReminder([item('a', 'דוח רבעון 3/2026'), item('c', 'דוח נובמבר')], log, '2026-12-06');
   assert.equal(withNew.send, true);
-  assert.deepEqual(withNew.items.map((i) => i.isNew), [false, true]);
+  assert.deepEqual(withNew.items.map((i) => i.item.accountId), ['c']);
   // The next quarter's report is a different label → new.
-  assert.equal(planReminder([item('a', 'דוח רבעון 4/2026')], log, '2026-12-06').items[0].isNew, true);
+  assert.equal(planReminder([item('a', 'דוח רבעון 4/2026')], log, '2026-12-06').send, true);
 });
 
 test('email lists each report with its upload link, escapes names, has no amounts', () => {
@@ -67,17 +67,20 @@ test('each report comes with short steps and the company site when known', async
   assert.ok(e.text.includes('1. נכנסים לאתר חברת האשראי'));
 });
 
-test('early email: once, only for a reminder a week or more ahead', () => {
+test('the email comes at the chosen time, whatever the lead (3 days, two months, or on the day), once', () => {
   const soon = { ...item('p', 'דוח רבעון 4/2026', 'soon'), leadDays: 60, availableFrom: '2027-02-14' };
   const p = planReminder([soon], [], '2026-12-20');
   assert.equal(p.send, true);
   assert.deepEqual(p.items.map((i) => [i.item.accountId, i.early]), [['p', true]]);
-  // Logged as early: no second early email; the due email still comes on the day.
+  // Logged as early: no second email, not even on the day it's out.
   const log = [{ account_id: 'p', label: 'early:דוח רבעון 4/2026', last_sent_at: '2026-12-20T05:00:00Z' }];
   assert.equal(planReminder([soon], log, '2026-12-27').send, false);
-  assert.equal(planReminder([{ ...soon, status: 'due' }], log, '2027-02-14').send, true);
-  // A 3-day reminder stays in the app.
-  assert.equal(planReminder([{ ...soon, leadDays: 3 }], [], '2027-02-12').send, false);
+  assert.equal(planReminder([{ ...soon, status: 'due' }], log, '2027-02-14').send, false);
+  // A 3-day reminder emails too.
+  assert.equal(planReminder([{ ...soon, leadDays: 3 }], [], '2027-02-12').send, true);
+  // "On the day": nothing while soon, one email when it's out.
+  assert.equal(planReminder([{ ...soon, leadDays: 0 }], [], '2027-02-13').send, false);
+  assert.equal(planReminder([{ ...soon, leadDays: 0, status: 'due' }], [], '2027-02-14').send, true);
   const mail = buildReminderEmail([{ accountName: 'פנסיה', label: 'דוח רבעון 4/2026', availableFrom: '2027-02-14', isNew: true, early: true, url: 'https://x/upload' }], 'https://x/settings');
   assert.match(mail.subject, /בקרוב/);
   assert.match(mail.text, /יהיה זמין ב-14\/02\/2027/);

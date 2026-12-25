@@ -1,34 +1,29 @@
 // Email reminders for new reports. Pure (unit-tested); used by the daily job in api/reminders.ts.
 //
-// Rule: an email on the day a report becomes due, then a weekly reminder while it's still
-// missing. When the household asked to be reminded a week or more ahead (Settings → תזכורות),
-// also one early email when that time comes. Everything goes into one email, so a member gets
-// at most one email a day, and usually one a week.
+// Rule: one email per report (per period), at the time the household chose in Settings → תזכורות
+// ("מתי להזכיר"): a heads-up that many days before it's out, or on the day itself for "באותו יום".
+// No repeats. "לא להזכיר" sends nothing (those items never reach here). Everything new that day goes
+// into one email, so a member gets at most one email a day.
 
-import { EARLY_EMAIL_MIN_DAYS, type DueItem } from './reportDue';
-
-export const REMIND_EVERY_DAYS = 7;
+import type { DueItem } from './reportDue';
 
 export type LogRow = { account_id: string; label: string; last_sent_at: string };
 
-/** `early`: not out yet, a heads-up (logged as "early:<label>", so it's sent once). */
+/** `early`: not out yet, a heads-up (logged as "early:<label>"). */
 export type PlannedItem = { item: DueItem; isNew: boolean; early?: boolean };
 export const EARLY_PREFIX = 'early:';
 
 /**
- * Whether to email this member today, and what to list. Only items that are already due count.
- * Sends when something became due since the last email, or the last email about a still-missing
- * report was a week ago or more.
+ * Whether to email this member today, and what to list: every report whose reminder time has come
+ * and that wasn't emailed yet (neither as a heads-up nor on the day).
  */
-export function planReminder(items: DueItem[], log: LogRow[], today: string): { send: boolean; items: PlannedItem[] } {
-  const sent = new Map(log.map((r) => [`${r.account_id}|${r.label}`, r.last_sent_at.slice(0, 10)]));
-  const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - REMIND_EVERY_DAYS * 86_400_000).toISOString().slice(0, 10);
-  const due = items.filter((i) => i.status === 'due').map((item) => ({ item, isNew: !sent.has(`${item.accountId}|${item.label}`) }));
-  const early = items
-    .filter((i) => i.status === 'soon' && i.leadDays >= EARLY_EMAIL_MIN_DAYS && !sent.has(`${i.accountId}|${EARLY_PREFIX}${i.label}`))
-    .map((item) => ({ item, isNew: true, early: true }));
-  const send = early.length > 0 || due.some((p) => p.isNew || sent.get(`${p.item.accountId}|${p.item.label}`)! <= weekAgo);
-  return { send, items: [...due, ...early] };
+export function planReminder(items: DueItem[], log: LogRow[], _today?: string): { send: boolean; items: PlannedItem[] } {
+  const sent = new Set(log.map((r) => `${r.account_id}|${r.label}`));
+  const emailed = (i: DueItem) => sent.has(`${i.accountId}|${i.label}`) || sent.has(`${i.accountId}|${EARLY_PREFIX}${i.label}`);
+  const planned: PlannedItem[] = items
+    .filter((i) => (i.status === 'due' || (i.status === 'soon' && i.leadDays > 0)) && !emailed(i))
+    .map((item) => (item.status === 'soon' ? { item, isNew: true, early: true } : { item, isNew: true }));
+  return { send: planned.length > 0, items: planned };
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

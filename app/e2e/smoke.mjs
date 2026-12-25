@@ -362,7 +362,7 @@ await step('reminders page: email on top, every report in full, how often + how 
   await shot('view-reminders');
   await page.getByLabel('הסבר על התזכורות', { exact: true }).click();
   await page.getByText('איך התזכורות עובדות').waitFor({ timeout: 3000 });
-  if (!(await page.getByText('גם של 3 ימים', { exact: false }).count())) throw new Error('help does not explain short reminders and email');
+  if (!(await page.getByText('בלי תזכורות חוזרות', { exact: false }).count())) throw new Error('help does not explain short reminders and email');
   await settle(400);
   await shot('view-reminders-help');
   await tap('הבנתי');
