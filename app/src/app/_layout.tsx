@@ -88,6 +88,7 @@ function RootNavigator() {
               <Stack.Screen name="plans/edit" options={{ title: 'תכנית', presentation: 'modal' }} />
               <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
               <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
+              <Stack.Screen name="chat" options={{ title: 'עוזר', presentation: 'modal' }} />
             </Stack.Protected>
           </Stack>
         </LocaleProvider>
