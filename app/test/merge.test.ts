@@ -105,8 +105,8 @@ import { badgeLabel, tabBadges, tabOfKind } from '../src/lib/reportDue';
 test('tab badges: bank and card reports on תזרים, the rest on הון; due and coming soon count', () => {
   const kinds: Record<string, string> = { c: 'credit_card', b: 'bank', p: 'pension', s: 'study_fund' };
   const item = (accountId: string, status: 'due' | 'soon' | 'ok') => ({ accountId, status, frequency: 'monthly', label: '', availableFrom: '', lastPeriodEnd: '' }) as never;
-  const b = tabBadges([item('c', 'soon'), item('b', 'due'), item('p', 'due'), item('s', 'ok'), item('gone', 'due')], (id) => kinds[id] as never);
-  assert.deepEqual(b, { accounts: 1, cashflow: 2 });
+  const b = tabBadges([item('c', 'soon'), item('b', 'due'), item('p', 'due'), item('s', 'ok'), item('gone', 'due'), item('policies', 'soon')], (id) => kinds[id] as never);
+  assert.deepEqual(b, { accounts: 1, cashflow: 2, insurance: 1 });
   assert.equal(tabOfKind('credit_card'), 'cashflow');
   assert.equal(tabOfKind('mortgage'), 'accounts');
   assert.equal(badgeLabel('תזרים', 0), 'תזרים');

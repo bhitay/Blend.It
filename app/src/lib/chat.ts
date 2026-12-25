@@ -57,8 +57,7 @@ export type ScreenId =
   | 'new_property'
   | 'settings'
   | 'household'
-  | 'notifications'
-  | 'frequencies'
+  | 'reminders'
   | 'display';
 
 /** Every screen the assistant may open, with the button text the user sees. */
@@ -84,8 +83,7 @@ export const SCREENS: Record<ScreenId, { label: string; href: string; about: str
   new_property: { label: 'הוספת דירה', href: '/property', about: 'add an apartment / real estate' },
   settings: { label: 'הגדרות', href: '/settings', about: 'settings: security (Face ID, two-step), display, version' },
   household: { label: 'משק הבית', href: '/settings/household', about: 'family members, invite code, merging two households (merge code, approve, undo within 7 days)' },
-  notifications: { label: 'תזכורות', href: '/settings/notifications', about: 'email reminders to upload reports' },
-  frequencies: { label: 'תדירות דוחות', href: '/settings/frequencies', about: 'how often each kind of report is expected' },
+  reminders: { label: 'תזכורות', href: '/settings/reminders', about: 'email on/off, and for every kind of report (and insurance): how often it comes out and how early to remind' },
   display: { label: 'תצוגה', href: '/settings/display', about: 'light / dark mode, hiding amounts' },
 };
 

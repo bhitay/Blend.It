@@ -24,8 +24,9 @@ export default function SettingsLayout() {
       <Stack.Screen name="index" options={{ title: 'הגדרות' }} />
       <Stack.Screen name="household" options={{ title: 'משק הבית' }} />
       <Stack.Screen name="merge" options={{ title: 'מיזוג משקי בית' }} />
-      <Stack.Screen name="notifications" options={{ title: 'התראות במייל' }} />
-      <Stack.Screen name="frequencies" options={{ title: 'תדירות דוחות' }} />
+      <Stack.Screen name="reminders" options={{ title: 'תזכורות' }} />
+      <Stack.Screen name="notifications" options={{ title: 'תזכורות' }} />
+      <Stack.Screen name="frequencies" options={{ title: 'תזכורות' }} />
       <Stack.Screen name="display" options={{ title: 'תצוגה' }} />
     </Stack>
   );

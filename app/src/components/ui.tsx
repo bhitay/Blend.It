@@ -270,7 +270,8 @@ const makeStyles = () => ({
   text: { color: colors.text, fontSize: 16, fontFamily: fonts.body },
   screen: { flex: 1, backgroundColor: colors.bg },
   // Bottom padding leaves room for the floating tab bar (components/GlassTabBar.tsx).
-  screenContent: { padding: 16, paddingBottom: 104, gap: 16 },
+  // Room at the bottom for the tab bar and the assistant's button above it.
+  screenContent: { padding: 16, paddingBottom: 168, gap: 16 },
   card: {
     backgroundColor: colors.card,
     borderRadius: 16,

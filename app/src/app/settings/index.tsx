@@ -56,12 +56,11 @@ export default function Settings() {
       <Rows
         rows={[
           { icon: 'people-outline', title: 'משק הבית', subtitle: `${household.name}, ${members.length === 1 ? 'חבר אחד' : `${members.length} חברים`}, צבעים והוספת חבר`, href: '/settings/household' },
-          { icon: 'mail-outline', title: 'התראות במייל', subtitle: me?.email_reminders ? 'פעיל: מייל כשיש דוח חדש להעלאה' : 'כבוי', href: '/settings/notifications' },
           {
-            icon: 'calendar-outline',
-            title: 'תדירות דוחות',
-            subtitle: customFreqs ? `${customFreqs === 1 ? 'סוג אחד מותאם' : `${customFreqs} סוגים מותאמים`}` : 'ברירת מחדל לכל הסוגים',
-            href: '/settings/frequencies',
+            icon: 'notifications-outline',
+            title: 'תזכורות',
+            subtitle: `${me?.email_reminders ? 'במייל ובאפליקציה' : 'באפליקציה בלבד'}${customFreqs ? `, ${customFreqs === 1 ? 'סוג אחד מותאם' : `${customFreqs} סוגים מותאמים`}` : ''}`,
+            href: '/settings/reminders',
           },
           { icon: theme.dark ? 'moon-outline' : 'sunny-outline', title: 'תצוגה', subtitle: theme.pref === 'dark' ? 'כהה' : theme.pref === 'system' ? 'לפי הטלפון' : 'בהיר', href: '/settings/display' },
         ]}

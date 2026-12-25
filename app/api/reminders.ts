@@ -26,10 +26,10 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { adminNotifyEmail, admin, appUrl, env, json, missingConfig, missingNames, sameSecret, sendEmail, supabaseUrl, todayInIsrael } from './_mail';
-import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
+import { buildReminderEmail, EARLY_PREFIX, planReminder, type EmailLine, type LogRow, type PlannedItem } from '../src/lib/reminders';
 import type { AccountKind } from '../src/lib/accountKinds';
 import { reportGuide } from '../src/lib/reportGuide';
-import { reportsDue, type KindFrequencies } from '../src/lib/reportDue';
+import { reportsDue, type KindFrequencies, type KindLeadDays } from '../src/lib/reportDue';
 import { buildSignupEmail, supabaseUsersUrl, usersToNotify, type NewUser } from '../src/lib/signupNotice';
 import { buildRenewalEmail, planRenewals, type Policy, type RenewalLogRow } from '../src/lib/insurance';
 
@@ -38,21 +38,24 @@ type AccountRow = { id: string; name: string; kind: string; institution: string 
 
 /** What's due in one household, with the account names. */
 async function householdDue(db: SupabaseClient, householdId: string, today: string) {
-  const [h, a, i] = await Promise.all([
-    db.from('households').select('report_frequencies').eq('id', householdId).maybeSingle(),
+  const [h0, a, i] = await Promise.all([
+    db.from('households').select('report_frequencies, report_lead_days').eq('id', householdId).maybeSingle(),
     db.from('accounts').select('id, name, kind, institution, archived, details').eq('household_id', householdId).eq('archived', false),
     db.from('imports').select('account_id, period_end, created_at').eq('household_id', householdId).order('created_at', { ascending: false }).limit(500),
   ]);
+  // Before migration 0020 there's no report_lead_days: the built-in lead times apply.
+  const h = h0.error && /report_lead_days/.test(h0.error.message) ? await db.from('households').select('report_frequencies').eq('id', householdId).maybeSingle() : h0;
   for (const r of [h, a, i]) if (r.error) throw new Error(r.error.message);
   const accounts = (a.data ?? []) as AccountRow[];
-  const items = reportsDue(accounts as never, (i.data ?? []) as never, today, (h.data?.report_frequencies ?? {}) as KindFrequencies);
+  const row = (h.data ?? {}) as { report_frequencies?: KindFrequencies; report_lead_days?: KindLeadDays };
+  const items = reportsDue(accounts as never, (i.data ?? []) as never, today, row.report_frequencies ?? {}, row.report_lead_days ?? {});
   const byId = new Map(accounts.map((x) => [x.id, x]));
   return { items, byId };
 }
 
-function lines(planned: { item: { accountId: string; label: string; availableFrom: string }; isNew: boolean }[], byId: Map<string, AccountRow>): EmailLine[] {
+function lines(planned: PlannedItem[], byId: Map<string, AccountRow>): EmailLine[] {
   const base = appUrl();
-  return planned.map(({ item, isNew }) => {
+  return planned.map(({ item, isNew, early }) => {
     const account = byId.get(item.accountId);
     const guide = account ? reportGuide(account.kind as AccountKind, account.institution) : null;
     return {
@@ -60,6 +63,7 @@ function lines(planned: { item: { accountId: string; label: string; availableFro
       label: item.label,
       availableFrom: item.availableFrom,
       isNew,
+      early,
       url: `${base}/upload?accountId=${encodeURIComponent(item.accountId)}`,
       steps: guide?.steps,
       site: guide?.site,
@@ -163,7 +167,7 @@ export async function GET(request: Request): Promise<Response> {
     }
     try {
       const { items, byId } = await householdDue(db, householdId, today);
-      if (!items.some((x) => x.status === 'due')) continue;
+      if (!items.some((x) => x.status !== 'ok')) continue;
       for (const m of list) {
         try {
           const log = await db.from('reminder_log').select('account_id, label, last_sent_at').eq('user_id', m.user_id);
@@ -176,7 +180,7 @@ export async function GET(request: Request): Promise<Response> {
           const now = new Date().toISOString();
           const up = await db
             .from('reminder_log')
-            .upsert(plan.items.map((p) => ({ user_id: m.user_id, account_id: p.item.accountId, label: p.item.label, last_sent_at: now })), {
+            .upsert(plan.items.map((p) => ({ user_id: m.user_id, account_id: p.item.accountId, label: (p.early ? EARLY_PREFIX : '') + p.item.label, last_sent_at: now })), {
               onConflict: 'user_id,account_id,label',
             });
           if (up.error) throw new Error(up.error.message);

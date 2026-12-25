@@ -1,10 +1,6 @@
-import { EmailReminders } from '@/components/ReminderSettings';
-import { Screen } from '@/components/ui';
+import { Redirect } from 'expo-router';
 
-export default function NotificationSettings() {
-  return (
-    <Screen>
-      <EmailReminders />
-    </Screen>
-  );
+/** Moved into Settings → תזכורות (old links and emails still land there). */
+export default function Moved() {
+  return <Redirect href="/settings/reminders" />;
 }

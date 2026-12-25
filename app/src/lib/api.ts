@@ -3,7 +3,7 @@ import { verifySignIn } from './mfa';
 import { supabase } from './supabase';
 import { KINDS, type AccountKind } from './accountKinds';
 import { todayISO } from './format';
-import type { Frequency, KindFrequencies } from './reportDue';
+import type { Frequency, KindFrequencies, KindLeadDays } from './reportDue';
 import type { Policy, PolicyInput } from './insurance';
 import type { IncomeInput, IncomeMonth, RecurringIncome } from './cashflow';
 import type { Plan, PlanInput } from './plans';
@@ -110,13 +110,15 @@ export async function fetchHousehold(userId: string): Promise<Household | null> 
 }
 
 export async function fetchMembers(householdId: string): Promise<Member[]> {
-  return check(
-    await supabase
-      .from('household_members')
-      .select('user_id, display_name, role, color, email_reminders')
-      .eq('household_id', householdId)
-      .order('joined_at'),
-  ) as Member[];
+  const [members, mine] = await Promise.all([
+    supabase.from('household_members').select('user_id, display_name, role, color, email_reminders').eq('household_id', householdId).order('joined_at'),
+    // Colors are personal (0020): what this user picked for each member. Before 0020 the table
+    // is missing and everyone sees the household's colors, as before.
+    supabase.from('member_colors').select('member_user_id, color'),
+  ]);
+  const list = check(members) as Member[];
+  const picked = new Map(((mine.error ? [] : mine.data) ?? []).map((r) => [r.member_user_id as string, r.color as string]));
+  return list.map((m) => ({ ...m, color: picked.get(m.user_id) ?? m.color }));
 }
 
 export async function createHousehold(name: string, memberName: string): Promise<void> {
@@ -141,15 +143,30 @@ export async function setHiddenKinds(householdId: string, kinds: AccountKind[]):
   check(await supabase.from('households').update({ hidden_kinds: kinds }).eq('id', householdId));
 }
 
-/** The household's reminder frequencies as saved now (another member may have changed them). */
-export async function fetchReportFrequencies(householdId: string): Promise<KindFrequencies | null> {
+/**
+ * The household's reminder settings as saved now (another member may have changed them): how often
+ * each kind reports, and how early to remind (0020; empty before that migration).
+ */
+export async function fetchReminderSettings(householdId: string): Promise<{ frequencies: KindFrequencies | null; leads: KindLeadDays | null }> {
+  const both = await supabase.from('households').select('report_frequencies, report_lead_days').eq('id', householdId).maybeSingle();
+  if (!both.error) {
+    const row = both.data as { report_frequencies: KindFrequencies | null; report_lead_days: KindLeadDays | null } | null;
+    return { frequencies: row?.report_frequencies ?? null, leads: row?.report_lead_days ?? null };
+  }
   const row = check(await supabase.from('households').select('report_frequencies').eq('id', householdId).maybeSingle()) as { report_frequencies: KindFrequencies | null } | null;
-  return row?.report_frequencies ?? null;
+  return { frequencies: row?.report_frequencies ?? null, leads: null };
 }
 
 /** Reminder frequency per kind, for the whole household. Any member may change it. */
 export async function setReportFrequencies(householdId: string, frequencies: KindFrequencies): Promise<void> {
   check(await supabase.from('households').update({ report_frequencies: frequencies }).eq('id', householdId));
+}
+
+/** How many days ahead to remind, per kind, for the whole household. Any member may change it. */
+export async function setReportLeadDays(householdId: string, leads: KindLeadDays): Promise<void> {
+  const res = await supabase.from('households').update({ report_lead_days: leads }).eq('id', householdId);
+  if (res.error && /report_lead_days/.test(res.error.message)) throw new Error('צריך להריץ את מיגרציה 0020 ב-Supabase כדי לשמור את ההגדרה הזו.');
+  check(res);
 }
 
 /** The signed-in member's own email-reminder setting. */

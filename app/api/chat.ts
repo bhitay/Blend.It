@@ -52,9 +52,15 @@ How the app works:
   Each heading in the הון tab also has an upload button. To update one account, open it and use the ⋯ menu.
 - Insurance report: export the Excel from the הר הביטוח site, then ביטוחים → ייבוא מהר הביטוח (screen insurance_import).
 - Card / bank spending: upload the Excel in תזרים or with +. Recurring income: תזרים → הכנסה קבועה.
-- A red number on a bottom tab = reports waiting to be uploaded there, now or within days: bank and card statements on תזרים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.
+- A red number on a bottom tab = updates waiting there, now or within days: bank and card statements on תזרים, refreshing the insurance list from הר הביטוח on ביטוחים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.
+- Reminders: ☰ → תזכורות (screen reminders). At the top, whether to also get them by email (each person for themselves).
+  Below, every kind of report and insurance, each with "כל כמה זמן" (monthly / quarterly / yearly / no reminder) and
+  "מתי להזכיר" (on the day, 3 days, a week, two weeks, a month, two months, 3 months before, or don't remind).
+  Defaults: monthly reports 3 days before, quarterly a week, yearly a month, insurance once a year, two months before.
+  A reminder a week or more ahead also comes by email. Shared by the whole household.
+- This assistant: the round chat button at the bottom right, above the tab bar.
 - Hiding amounts: the eye icon at the top. Light / dark mode: הגדרות → תצוגה.
-- Family members: ☰ → הגדרות → משק הבית (screen household). Someone with no data of their own joins with an invite code (הוספת חבר).
+- Family members: ☰ → הגדרות → משק הבית (screen household). Tap a member's circle to pick their color; colors are personal (only you see your choice, each member picks their own). Someone with no data of their own joins with an invite code (הוספת חבר).
 - Merging two households (two user accounts that each already have data), on the same screen, card "מיזוג עם משק בית אחר":
   1. Whoever will manage the shared household, while alone in theirs, taps "יצירת קוד מיזוג": a one-time code, valid 30 minutes. They send it to the other person.
   2. The other person taps "יש לי קוד מיזוג", enters it and sees exactly what moves (each account, policy, income and plan by type and name, no amounts) and the inviter's email. To send the request they type "מיזוג" and their password.
