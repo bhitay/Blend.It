@@ -1,3 +1,5 @@
+import { mergeError, type MergeMoves, type MergePreview, type MergeRow } from './merge';
+import { verifySignIn } from './mfa';
 import { supabase } from './supabase';
 import { KINDS, type AccountKind } from './accountKinds';
 import { todayISO } from './format';
@@ -594,4 +596,94 @@ export async function updatePlan(id: string, changes: Partial<PlanInput>): Promi
 
 export async function deletePlan(id: string): Promise<void> {
   check(await supabase.from('future_plans').delete().eq('id', id));
+}
+
+// --- merging two households (migrations 0016–0017) ------------------------------
+
+/** The caller's open merge (an invite they made, or a request on either side), or null. */
+export type OpenMerge = {
+  id: string;
+  status: 'invited' | 'requested';
+  role: 'inviter' | 'invitee';
+  code_expires_at: string | null;
+  requested_at: string | null;
+  summary: MergeMoves | null;
+  household_name: string;
+  other_email: string | null;
+  other_name: string | null;
+};
+
+async function mergeRpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const res = await supabase.rpc(fn, args);
+  if (res.error) throw new Error(mergeError(res.error.message));
+  return res.data as T;
+}
+
+export async function fetchOpenMerge(): Promise<OpenMerge | null> {
+  return mergeRpc<OpenMerge | null>('my_open_merge');
+}
+
+/** The last merge that happened in this household (for "merged on …"). */
+export async function fetchLastMerge(householdId: string): Promise<MergeRow | null> {
+  const res = await supabase
+    .from('household_merges')
+    .select('id, target_household_id, source_household_id, inviter_id, invitee_id, status, code_expires_at, summary, created_at, requested_at, merged_at')
+    .eq('target_household_id', householdId)
+    .eq('status', 'merged')
+    .order('merged_at', { ascending: false })
+    .limit(1);
+  return ((res.data ?? []) as MergeRow[])[0] ?? null;
+}
+
+/** Owner, alone: a one-time code for 30 minutes. Returns it (it's stored only as a hash). */
+export async function createMergeInvite(): Promise<{ code: string; expires_at: string }> {
+  const rows = await mergeRpc<{ code: string; expires_at: string }[]>('create_merge_invite');
+  return rows[0];
+}
+
+export async function previewMerge(code: string): Promise<MergePreview> {
+  return mergeRpc<MergePreview>('preview_merge', { code });
+}
+
+/** The invitee confirms (after reauthenticate). The code is spent. */
+export async function requestMerge(code: string, confirmation: string): Promise<string> {
+  return mergeRpc<string>('request_merge', { code, confirmation });
+}
+
+/** The inviter confirms (after reauthenticate): the merge happens. */
+export async function confirmMerge(mergeId: string): Promise<MergeMoves> {
+  return mergeRpc<MergeMoves>('confirm_merge', { merge_id: mergeId });
+}
+
+export async function cancelMerge(mergeId: string): Promise<void> {
+  await mergeRpc('cancel_merge', { merge_id: mergeId });
+}
+
+/**
+ * A fresh sign-in with the password, right before a merge step: the server accepts a merge
+ * only from a sign-in under 10 minutes old.
+ */
+export async function reauthenticate(password: string, mfaCode?: string): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const email = data.session?.user.email;
+  if (!email) throw new Error('צריך להתחבר מחדש.');
+  if (!password) throw new Error('צריך להזין את הסיסמה.');
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'הסיסמה שגויה.' : error.message);
+  // With two-step verification on, the new sign-in needs the code too (the server requires aal2).
+  if (mfaCode) await verifySignIn(mfaCode);
+}
+
+/** Emails about the merge (api/merge.ts). Best effort: the merge itself already happened. */
+export function notifyMerge(mergeId: string, event: 'requested' | 'merged'): void {
+  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
+  supabase.auth.getSession().then(({ data }) => {
+    const token = data.session?.access_token;
+    if (!token) return;
+    fetch(`${base}/api/merge`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ merge_id: mergeId, event }),
+    }).catch(() => {});
+  });
 }

@@ -100,6 +100,24 @@ await page.route('**/api/analyze', (route) => {
 });
 await page.route('**/api/reminders', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sentTo: 'me@example.com', items: 0 }) }));
 
+/** Household merge mocks (migrations 0016–0017). */
+const merge = {
+  open: null,
+  calls: [],
+  notices: [],
+  preview: {
+    household_name: 'הבית של דנה',
+    inviter_name: 'דנה',
+    inviter_email: 'dana@example.com',
+    expires_at: '2026-12-31T00:00:00Z',
+    moves: { accounts: 3, snapshots: 5, transactions: 40, policies: 2, incomes: 1, plans: 0, imports: 1, joint_accounts: [{ source: 'x', target: 'y' }], review_policies: ['p1'], review_accounts: [] },
+  },
+};
+await page.route('**/api/merge', (route) => {
+  merge.notices.push(route.request().postDataJSON());
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sent: 1 }) });
+});
+
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 await page.route('https://mock.supabase.co/**', async (route) => {
   const req = route.request();
@@ -186,6 +204,26 @@ await page.route('https://mock.supabase.co/**', async (route) => {
   }
   if (p === '/rest/v1/accounts' && req.method() === 'GET') return rows(accounts.filter((a) => !eq('id') || a.id === eq('id')));
   if (p === '/rest/v1/rpc/list_join_requests') return json([]);
+  if (p === '/rest/v1/rpc/my_open_merge') return json(merge.open);
+  if (p === '/rest/v1/rpc/preview_merge') {
+    merge.calls.push(['preview', req.postDataJSON()]);
+    if (req.postDataJSON().code !== 'ABCD-EFGH-1234-5678') return json({ code: 'P0001', message: 'invalid merge code' }, 400);
+    return json(merge.preview);
+  }
+  if (p === '/rest/v1/rpc/request_merge') {
+    merge.calls.push(['request', req.postDataJSON()]);
+    return json('m1');
+  }
+  if (p === '/rest/v1/rpc/confirm_merge') {
+    merge.calls.push(['confirm', req.postDataJSON()]);
+    merge.open = null;
+    return json(merge.preview.moves);
+  }
+  if (p === '/rest/v1/rpc/cancel_merge') {
+    merge.calls.push(['cancel', req.postDataJSON()]);
+    merge.open = null;
+    return json('cancelled');
+  }
   return one ? json(null) : json([]);
 });
 
@@ -620,6 +658,51 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   await settle(1200);
   if (!page.url().includes('/insurance/import')) throw new Error(`didn't open the import (${page.url()})`);
   await shot('view-chat-opened');
+});
+
+await step('household merge: enter a code, see who and what, confirm with the word and password; the inviter approves', async () => {
+  const passwordGrants = [];
+  const onReq = (r) => {
+    if (r.url().includes('/auth/v1/token') && r.url().includes('grant_type=password')) passwordGrants.push(r.postDataJSON());
+  };
+  page.on('request', onReq);
+  // The invitee.
+  await page.goto(`${BASE}/settings/merge`, { waitUntil: 'networkidle' });
+  await settle(800);
+  await page.locator('input:visible').first().fill('wrong-code-0000');
+  await tap('המשך');
+  await page.getByText('הקוד לא תקין', { exact: false }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await page.locator('input:visible').first().fill('ABCD-EFGH-1234-5678');
+  await tap('המשך');
+  await page.getByText('dana@example.com', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await page.getByText('מכירים את הכתובת הזו', { exact: false }).locator('visible=true').last().waitFor();
+  await page.getByText('חשבון משותף אחד', { exact: false }).locator('visible=true').last().waitFor();
+  await shot('view-merge-preview');
+  await page.locator('input:visible').nth(0).fill('מיזוג');
+  await page.locator('input[type="password"]:visible').last().fill('password123');
+  await tap('שליחת בקשת מיזוג');
+  await page.getByText('הבקשה נשלחה', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  const req = merge.calls.find((c) => c[0] === 'request');
+  if (req?.[1].confirmation !== 'מיזוג' || req?.[1].code !== 'ABCD-EFGH-1234-5678') throw new Error(`request_merge got ${JSON.stringify(req)}`);
+  if (!passwordGrants.some((g) => g?.password === 'password123')) throw new Error('no fresh sign-in before the request');
+  await settle(800);
+  if (!merge.notices.some((n) => n.merge_id === 'm1' && n.event === 'requested')) throw new Error(`notices ${JSON.stringify(merge.notices)}`);
+
+  // The inviter: the request shows on the household screen; approve with the password.
+  merge.open = { id: 'm1', status: 'requested', role: 'inviter', code_expires_at: null, requested_at: '2026-12-25T10:00:00Z', summary: merge.preview.moves, household_name: 'הבית שלנו', other_email: 'dana@example.com', other_name: 'דנה' };
+  await page.goto(`${BASE}/settings/household`, { waitUntil: 'networkidle' });
+  await settle(1000);
+  await page.getByText('בקשה למזג משקי בית', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await shot('view-merge-request');
+  await page.locator('input[type="password"]:visible').last().fill('password123');
+  await tap('אישור המיזוג');
+  await page.getByText('משקי הבית מוזגו', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  if (!merge.calls.some((c) => c[0] === 'confirm' && c[1].merge_id === 'm1')) throw new Error('confirm_merge not called');
+  await settle(800);
+  if (!merge.notices.some((n) => n.merge_id === 'm1' && n.event === 'merged')) throw new Error(`notices ${JSON.stringify(merge.notices)}`);
+  page.off('request', onReq);
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(800);
 });
 
 await step('sign-up: a code from the email, then a household of their own; the admin is told', async () => {

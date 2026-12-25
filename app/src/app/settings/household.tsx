@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import InviteCard from '@/components/InviteCard';
 import JoinRequests from '@/components/JoinRequests';
+import MergeCard from '@/components/MergeCard';
 import { Card, colors, ErrorText, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { removeMember, setMemberColor } from '@/lib/api';
 import { colorOf, PALETTE, takenBy, tint } from '@/lib/memberColors';
@@ -139,6 +140,8 @@ export default function HouseholdSettings() {
 
       <SectionTitle>הוספת חבר</SectionTitle>
       <InviteCard />
+
+      <MergeCard />
 
     </Screen>
   );
