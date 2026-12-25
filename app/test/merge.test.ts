@@ -88,3 +88,10 @@ test('keyboard inset on the web: what the keyboard covers, not toolbars', () => 
   assert.equal(coveredBottom(844, 450, 0), 394);
   assert.equal(coveredBottom(844, 450, 120), 274, 'Safari scrolled the page up');
 });
+
+import { SCREENS } from '../src/lib/chat';
+
+test('the assistant knows where merging is', () => {
+  assert.match(SCREENS.household.about, /merg/);
+  assert.equal(SCREENS.household.href, '/settings/household');
+});

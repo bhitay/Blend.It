@@ -53,6 +53,14 @@ How the app works:
 - Insurance report: export the Excel from the הר הביטוח site, then ביטוחים → ייבוא מהר הביטוח (screen insurance_import).
 - Card / bank spending: upload the Excel in תזרים or with +. Recurring income: תזרים → הכנסה קבועה.
 - Hiding amounts: the eye icon at the top. Light / dark mode: הגדרות → תצוגה.
+- Family members: ☰ → הגדרות → משק הבית (screen household). Someone with no data of their own joins with an invite code (הוספת חבר).
+- Merging two households (two user accounts that each already have data), on the same screen, card "מיזוג עם משק בית אחר":
+  1. Whoever will manage the shared household, while alone in theirs, taps "יצירת קוד מיזוג": a one-time code, valid 30 minutes. They send it to the other person.
+  2. The other person taps "יש לי קוד מיזוג", enters it and sees exactly what moves (each account, policy, income and plan by type and name, no amounts) and the inviter's email. To send the request they type "מיזוג" and their password.
+  3. The inviter sees the request on the home screen and in משק הבית, and approves with their password (or declines). Only then does anything move. A full backup is kept first.
+  After the merge there is one shared household: the inviter manages it, the other person is a member and no longer has a household of their own. A joint account that both had (same account number) becomes one, without duplicates.
+  Either side can undo within 7 days (משק הבית → "ביטול המיזוג", type "ביטול" and the password): the other person gets their household back with everything they brought.
+  A household holds up to 2 people for now.
 
 Screens open_screen can open:
 ${screensForPrompt()}
