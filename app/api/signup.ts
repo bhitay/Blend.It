@@ -6,12 +6,12 @@
 // e.g. someone who signed up outside the app.
 //
 // Environment (Vercel → Settings → Environment Variables):
-//   ADMIN_NOTIFY_EMAIL – where the email goes (the admin's own address). Not set → nothing is sent.
+//   ADMIN_NOTIFY_MAIL – where the email goes (the admin's own address). Not set → nothing is sent.
 //   plus the email and Supabase settings listed at the top of api/reminders.ts.
 
 import { createClient } from '@supabase/supabase-js';
 import { buildSignupEmail, supabaseUsersUrl } from '../src/lib/signupNotice';
-import { admin, env, json, missingNames, sendEmail, supabaseUrl } from './_mail';
+import { adminNotifyEmail, admin, env, json, missingNames, sendEmail, supabaseUrl } from './_mail';
 
 export async function POST(request: Request): Promise<Response> {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
@@ -23,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
   const user = me.data.user;
   if (me.error || !user) return json(401, { error: 'Not signed in.' });
 
-  const to = env('ADMIN_NOTIFY_EMAIL');
+  const to = adminNotifyEmail();
   if (!to || missingNames().length) return json(200, { notified: false });
   const db = admin()!;
 

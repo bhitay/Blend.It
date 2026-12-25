@@ -109,7 +109,7 @@ Vercel מפרסם את הענף `main` כאתר הקבוע. הקוד נמצא כ
    - **Authentication ← Emails ← Templates ← Confirm signup:** להחליף את הגוף בטקסט עם הקוד, למשל: `<p>קוד האימות שלך ל-BlendIt: <b>{{ .Token }}</b></p><p>הקוד תקף לעשר דקות. אם לא נרשמת, אפשר להתעלם מהמייל.</p>`. נושא: `קוד האימות שלך ל-BlendIt`.
    - **Authentication ← Emails ← SMTP Settings:** להדליק **Enable Custom SMTP**. בלי זה Supabase שולח רק לחברי הצוות, ורק כמה מיילים בשעה. Host `smtp.gmail.com`, Port `465`, Username כתובת ה-Gmail (כמו `GMAIL_USER`), Password סיסמת האפליקציה של Google (כמו `GMAIL_APP_PASSWORD`, מזינים רק שם), Sender name `BlendIt`.
    - **Authentication ← Rate Limits:** לבדוק שיש הגבלה, למשל 30 מיילים בשעה, וההגבלות של הרשמה ואימות לכל כתובת IP.
-   - **Vercel ← Settings ← Environment Variables:** להוסיף `ADMIN_NOTIFY_EMAIL` עם הכתובת שאליה יגיע מייל על כל משתמש חדש. אחר כך **Redeploy**.
+   - **Vercel ← Settings ← Environment Variables:** להוסיף `ADMIN_NOTIFY_MAIL` עם הכתובת שאליה יגיע מייל על כל משתמש חדש. אחר כך **Redeploy**.
    - משתמש חדש מקבל משק בית ריק משלו. הוא מצטרף למשפחה רק עם קוד הזמנה חד-פעמי, ובאישור המנהל.
 3. **אימות דו-שלבי באפליקציה:** **תפריט (שלושת הפסים) ← הגדרות ← אבטחה ← אימות דו-שלבי ← הפעלה**. סורקים את הקוד באפליקציית אימות ומזינים את הקוד שמופיע. כל אחד מכם בנפרד.
 4. **אימות דו-שלבי בחשבונות:** GitHub, Supabase, Vercel, Anthropic והמייל.

@@ -18,14 +18,14 @@
 //   CRON_SECRET               – any long random string; Vercel Cron sends it
 //   SUPABASE_SERVICE_ROLE_KEY – Supabase secret key: the daily job reads every opted-in household
 //   APP_URL (optional)        – the app's address for the links; default: the production URL
-//   ADMIN_NOTIFY_EMAIL (optional) – gets an email about every new user (api/signup.ts, and a daily catch-up here)
+//   ADMIN_NOTIFY_MAIL (optional) – gets an email about every new user (api/signup.ts, and a daily catch-up here)
 //
 // What goes in an email: account names, which report is missing and links. Never amounts.
 // Insurance renewals (migration 0012) go in their own email: a month and a week before the
 // renewal date, with the type and company only.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { admin, appUrl, env, json, missingConfig, missingNames, sameSecret, sendEmail, supabaseUrl, todayInIsrael } from './_mail';
+import { adminNotifyEmail, admin, appUrl, env, json, missingConfig, missingNames, sameSecret, sendEmail, supabaseUrl, todayInIsrael } from './_mail';
 import { buildReminderEmail, planReminder, type EmailLine, type LogRow } from '../src/lib/reminders';
 import type { AccountKind } from '../src/lib/accountKinds';
 import { reportGuide } from '../src/lib/reportGuide';
@@ -112,10 +112,10 @@ async function sendRenewals(db: SupabaseClient, householdId: string, list: Membe
 /**
  * New users the admin wasn't told about yet (e.g. the app's call right after sign-up failed, or
  * someone signed up outside the app): one email with all of them. Skipped quietly without
- * ADMIN_NOTIFY_EMAIL or before migration 0015.
+ * ADMIN_NOTIFY_MAIL or before migration 0015.
  */
 async function notifyNewUsers(db: SupabaseClient): Promise<number> {
-  const to = env('ADMIN_NOTIFY_EMAIL');
+  const to = adminNotifyEmail();
   if (!to) return 0;
   const notices = await db.from('signup_notices').select('user_id');
   if (notices.error) return 0;
