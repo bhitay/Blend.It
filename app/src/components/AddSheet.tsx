@@ -10,7 +10,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountKind } from '@/lib/accountKinds';
 import { pickFile, setPendingUpload } from '@/lib/pendingImport';
@@ -95,7 +96,7 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
   }
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <AppModal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityLabel="סגירה" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' }}>
         <Pressable
           onPress={() => {}}
@@ -213,6 +214,6 @@ export default function AddSheet({ open, onClose }: { open: boolean; onClose: ()
           </View>
         </Pressable>
       </Pressable>
-    </Modal>
+    </AppModal>
   );
 }

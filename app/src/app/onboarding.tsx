@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Button, Card, Chips, colors, ErrorText, Field, Loading, Screen, Text, styles } from '@/components/ui';
 import { cancelJoinRequest, createHousehold, fetchMyJoinRequest, requestJoin, type MyJoinRequest } from '@/lib/api';
+import { usePoll } from '@/lib/usePoll';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -39,16 +40,15 @@ export default function Onboarding() {
   // While waiting, check every few seconds and whenever the app comes back to the screen.
   useEffect(() => {
     if (request?.status !== 'pending') return;
-    const timer = setInterval(checkRequest, POLL_MS);
     const onVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') checkRequest();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     };
   }, [request?.status, checkRequest]);
+  usePoll(checkRequest, POLL_MS, request?.status === 'pending');
 
   async function submit() {
     setError(null);

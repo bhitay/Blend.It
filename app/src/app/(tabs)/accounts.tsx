@@ -5,7 +5,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueReports';
 import { tabOfKind } from '@/lib/reportDue';
@@ -405,7 +406,7 @@ function AddSheet({
     fn();
   };
   return (
-    <Modal visible={kind != null} transparent animationType="fade" onRequestClose={onClose}>
+    <AppModal visible={kind != null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="סגירה" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(16,24,40,0.45)', justifyContent: 'flex-end' }}>
         <Pressable
           onPress={() => undefined}
@@ -442,7 +443,7 @@ function AddSheet({
           ) : null}
         </Pressable>
       </Pressable>
-    </Modal>
+    </AppModal>
   );
 }
 

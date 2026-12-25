@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import { decideJoinRequest, fetchJoinRequests, type JoinRequest } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { usePoll } from '@/lib/usePoll';
 import { useHousehold } from '@/lib/session';
 import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 
@@ -45,11 +46,7 @@ export default function JoinRequests() {
 
   // While there is room in the household a request can arrive at any time: check every few seconds.
   const hasRoom = members.length < household.max_members;
-  useEffect(() => {
-    if (!isOwner || !hasRoom) return;
-    const t = setInterval(load, 8000);
-    return () => clearInterval(t);
-  }, [isOwner, hasRoom, load]);
+  usePoll(load, 8000, isOwner && hasRoom);
 
   if (!isOwner || requests.length === 0) return null;
 

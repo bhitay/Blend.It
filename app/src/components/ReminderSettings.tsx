@@ -3,7 +3,8 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 import { KINDS } from '@/lib/accountKinds';
 import { setEmailReminders, setReportFrequencies, setReportLeadDays } from '@/lib/api';
@@ -183,7 +184,7 @@ export function ReportReminders() {
         </Text>
       </Card>
 
-      <Modal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
+      <AppModal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
         <Pressable accessibilityLabel="סגירה" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
           <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 4, maxWidth: 440, width: '100%', alignSelf: 'center', maxHeight: '90%' }}>
             {picking ? (
@@ -216,7 +217,7 @@ export function ReportReminders() {
             ) : null}
           </Pressable>
         </Pressable>
-      </Modal>
+      </AppModal>
       <ErrorText>{error}</ErrorText>
     </>
   );

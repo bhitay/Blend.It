@@ -251,9 +251,23 @@ await page.route('https://mock.supabase.co/**', async (route) => {
   return one ? json(null) : json([]);
 });
 
+/**
+ * After every step, wherever it ended: sitting still must not keep calling the database.
+ * (A refresh loop on one page froze the app on the iPhone.) Polls every 5-8 s are fine.
+ */
+const IDLE_MS = 2500;
+const IDLE_MAX_CALLS = 3;
+const idleCheck = async () => {
+  await page.waitForTimeout(800);
+  const before = restCalls;
+  await page.waitForTimeout(IDLE_MS);
+  const n = restCalls - before;
+  if (n > IDLE_MAX_CALLS) throw new Error(`keeps loading while idle: ${n} database calls in ${IDLE_MS / 1000}s on ${new URL(page.url()).pathname}`);
+};
 const step = async (name, fn) => {
   try {
     await fn();
+    await idleCheck();
     console.log(`ok    ${name}`);
   } catch (e) {
     problems.push(`${name}: ${e.message.split('\n')[0]}`);
@@ -889,6 +903,35 @@ await step('sign-up: a code from the email, then a household of their own; the a
   if (!nameInputs.length || nameInputs.some(([type, ac, lp]) => type === 'password' || /password/.test(ac) || lp !== 'true'))
     throw new Error(`onboarding inputs look like passwords: ${JSON.stringify(nameInputs)}`);
   await ctx.close();
+});
+
+await step('popups close cleanly, also with Reduce Motion on (a stuck backdrop froze the app)', async () => {
+  await page.goto(BASE, { waitUntil: 'load' });
+  await settle(1500);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (let i = 0; i < 3; i++) {
+    await page.locator('[aria-label="תפריט"]:visible').last().click();
+    await settle(300);
+    await page.getByLabel('סגירת התפריט').last().click({ position: { x: 20, y: 600 } });
+    await settle(300);
+  }
+  // The + sheet: open, pick nothing, close; then the tab bar must still take taps.
+  await page.locator('[aria-label="הוספה"]:visible').last().click();
+  await settle(300);
+  await page.getByRole('button', { name: 'סגירה' }).last().click();
+  await settle(400);
+  const blocking = await page.evaluate(() =>
+    [...document.querySelectorAll('div')].filter((d) => {
+      const st = getComputedStyle(d);
+      return /rgba\(0, 0, 0, 0\.\d+\)/.test(st.backgroundColor) && d.getBoundingClientRect().height > 300 && st.display !== 'none' && st.visibility !== 'hidden';
+    }).length,
+  );
+  if (blocking) throw new Error(`${blocking} dark backdrop(s) left on screen`);
+  await page.locator('[role="tab"][aria-label^="הון"]').click({ timeout: 3000 });
+  await settle(500);
+  await page.locator('[role="tab"][aria-label^="דף הבית"]').click({ timeout: 3000 });
+  await settle(500);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 });
 
 await browser.close();

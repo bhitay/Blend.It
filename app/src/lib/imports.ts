@@ -1,4 +1,5 @@
 import type { AccountKind } from './accountKinds';
+import { AI_TIMEOUT_MS, fetchWithTimeout } from './net';
 import { supabase } from './supabase';
 import { findHeaderRow, localAccountHint, maskIdentifiers, maskRows, type ParsedTransaction, type Sheet, type TableMapping } from './importer';
 import type { AccountSnapshot } from './accountAdvice';
@@ -14,11 +15,11 @@ async function analyze<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('צריך להתחבר מחדש');
-  const res = await fetch(`${API_BASE}/api/analyze`, {
+  const res = await fetchWithTimeout(`${API_BASE}/api/analyze`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
-  });
+ }, AI_TIMEOUT_MS);
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.error ?? `שגיאת שרת (${res.status})`);
   return payload as T;
@@ -338,7 +339,7 @@ export async function sendSampleReminder(): Promise<{ sentTo: string; items: num
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('צריך להתחבר מחדש');
-  const res = await fetch(`${API_BASE}/api/reminders`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  const res = await fetchWithTimeout(`${API_BASE}/api/reminders`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.error ?? `שגיאת שרת (${res.status})`);
   return payload;

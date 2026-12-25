@@ -7,7 +7,8 @@ import { PrivateText } from '@/components/PrivateText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import AdviceView from '@/components/AdviceView';
 import { Button, Card, Chips, colors, ErrorText, Field, Screen, SectionTitle, Text, styles } from '@/components/ui';
 import { createAccount, fetchAccounts, updateAccount, type Account } from '@/lib/api';
@@ -1027,7 +1028,7 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
           : null}
       </View>
 
-      <Modal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
+      <AppModal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
         <Pressable
           accessibilityLabel="סגירה"
           onPress={() => setInfo(false)}
@@ -1054,7 +1055,7 @@ function ModePicker({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
             <Button title="הבנתי" onPress={() => setInfo(false)} />
           </Pressable>
         </Pressable>
-      </Modal>
+      </AppModal>
     </View>
   );
 }

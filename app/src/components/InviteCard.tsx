@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { createInvite, revokeInvite } from '@/lib/api';
+import { usePoll } from '@/lib/usePoll';
 import { useHousehold } from '@/lib/session';
 import { Button, Card, colors, ErrorText, Text, styles } from './ui';
 
@@ -32,12 +33,9 @@ export default function InviteCard() {
   useEffect(() => {
     if (!household.invite_open) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => refreshHousehold(), 5000);
-    return () => {
-      clearInterval(tick);
-      clearInterval(poll);
-    };
-  }, [household.invite_open, refreshHousehold]);
+    return () => clearInterval(tick);
+  }, [household.invite_open]);
+  usePoll(refreshHousehold, 5000, household.invite_open);
 
   if (full) return <Text style={[styles.muted, { fontSize: 13 }]}>משק הבית מלא. אי אפשר להוסיף חברים.</Text>;
   if (!isOwner) return <Text style={[styles.muted, { fontSize: 13 }]}>רק מנהל משק הבית יכול להוסיף חברים.</Text>;

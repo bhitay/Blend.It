@@ -4,7 +4,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, isDark, Text } from './ui';
 
@@ -36,7 +37,7 @@ export default function HeaderMenu() {
       >
         <Ionicons name="menu" size={26} color={colors.text} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <AppModal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable accessibilityLabel="סגירת התפריט" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' }}>
           {/* Top right in Hebrew, under the menu button. Tapping inside doesn't close it. */}
           <Pressable
@@ -83,7 +84,7 @@ export default function HeaderMenu() {
             ))}
           </Pressable>
         </Pressable>
-      </Modal>
+      </AppModal>
     </>
   );
 }

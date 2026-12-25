@@ -2,6 +2,7 @@ import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
+import { DB_TIMEOUT_MS, withTimeout } from './net';
 
 const url = projectOrigin(process.env.EXPO_PUBLIC_SUPABASE_URL);
 const key = process.env.EXPO_PUBLIC_SUPABASE_KEY?.trim();
@@ -30,6 +31,8 @@ export const supabase = createClient(url || 'http://localhost:54321', key || 'no
     persistSession: true,
     detectSessionInUrl: false,
   },
+  // No database call can hang a screen forever (lib/net.ts).
+  global: { fetch: withTimeout((input, init) => fetch(input, init), DB_TIMEOUT_MS) },
 });
 
 // Only refresh the session while the app is in the foreground.

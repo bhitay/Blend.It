@@ -7,7 +7,8 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import AppModal from '@/components/AppModal';
 import AdviceView from './AdviceView';
 import { Button, colors, ErrorText, SectionTitle, Text, styles } from './ui';
 import { accountSnapshot, canAdvise } from '@/lib/accountAdvice';
@@ -123,7 +124,7 @@ export default function AccountAdvice({
       ) : null}
       {!dialogOpen ? <ErrorText>{error}</ErrorText> : null}
 
-      <Modal visible={dialogOpen} transparent animationType="fade" onRequestClose={() => { if (!busy) onCloseDialog(); }}>
+      <AppModal visible={dialogOpen} transparent animationType="fade" onRequestClose={() => { if (!busy) onCloseDialog(); }}>
         <Pressable
           accessibilityLabel="סגירה"
           onPress={() => { if (!busy) onCloseDialog(); }}
@@ -157,7 +158,7 @@ export default function AccountAdvice({
             {dialogOpen ? <ErrorText>{error}</ErrorText> : null}
           </Pressable>
         </Pressable>
-      </Modal>
+      </AppModal>
     </>
   );
 }
