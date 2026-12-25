@@ -118,13 +118,19 @@ export async function fetchMembers(householdId: string): Promise<Member[]> {
 }
 
 export async function createHousehold(name: string, memberName: string): Promise<void> {
-  check(await supabase.rpc('create_household', { household_name: name, member_name: memberName }));
+  const res = await supabase.rpc('create_household', { household_name: name, member_name: memberName });
+  if (res.error?.message.includes('already in a household')) throw new Error('כבר יש לך משק בית. רעננו את האפליקציה.');
+  check(res);
 }
+
+/** A user whose own household has data can't simply join another one (migration 0016). */
+const MERGE_INSTEAD = 'כבר יש לך משק בית עם נתונים. כדי לאחד שני משקי בית צריך מיזוג (יגיע בקרוב).';
 
 /** Owner only: a new one-time invite code, valid for 15 minutes (replaces any earlier one). */
 export async function createInvite(householdId: string): Promise<void> {
   const res = await supabase.rpc('create_invite', { hid: householdId });
   if (res.error?.message.includes('household is full')) throw new Error('משק הבית מלא');
+  if (res.error?.message.includes('use a merge')) throw new Error('למבקש כבר יש משק בית עם נתונים. כדי לאחד, צריך מיזוג משקי בית.');
   check(res);
 }
 
@@ -173,6 +179,7 @@ export async function revokeInvite(householdId: string): Promise<void> {
 export async function requestJoin(code: string, memberName: string): Promise<'pending' | 'member'> {
   const res = await supabase.rpc('request_join', { code, member_name: memberName });
   if (res.error?.message.includes('invalid invite code')) throw new Error('הקוד לא תקין, פג תוקפו, או שכבר השתמשו בו. בקשו קוד חדש.');
+  if (res.error?.message.includes('use a merge')) throw new Error(MERGE_INSTEAD);
   return check(res) as 'pending' | 'member';
 }
 
@@ -201,6 +208,7 @@ export async function fetchJoinRequests(householdId: string): Promise<JoinReques
 export async function decideJoinRequest(requestId: string, approve: boolean): Promise<void> {
   const res = await supabase.rpc('decide_join_request', { request_id: requestId, approve });
   if (res.error?.message.includes('household is full')) throw new Error('משק הבית מלא');
+  if (res.error?.message.includes('use a merge')) throw new Error('למבקש כבר יש משק בית עם נתונים. כדי לאחד, צריך מיזוג משקי בית.');
   check(res);
 }
 
