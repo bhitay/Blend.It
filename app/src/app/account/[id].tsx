@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { PrivateText } from '@/components/PrivateText';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, Pressable, View, type ScrollViewInstance } from 'react-native';
+import AppModal from '@/components/AppModal';
 import { InsightCard, ReportFigures } from '@/components/ReportFigures';
 import AccountAdvice, { accountCanAdvise } from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
@@ -188,7 +189,7 @@ export default function AccountDetails() {
         />
       ) : null}
 
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <AppModal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <Pressable accessibilityLabel="סגירה" onPress={() => setMenuOpen(false)} style={{ flex: 1 }}>
           {/* Under the "⋯" button: the header's end side, which is the left on screen in Hebrew. */}
           <View
@@ -233,7 +234,7 @@ export default function AccountDetails() {
             ))}
           </View>
         </Pressable>
-      </Modal>
+      </AppModal>
 
       {KINDS[account.kind].report ? (
         <>

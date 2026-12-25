@@ -10,6 +10,8 @@ import { PrivateText } from './PrivateText';
 import { EquityBar, PropertyMortgages } from './PropertyMortgage';
 import { Button, Card, colors, Text, styles } from './ui';
 
+const renameTried = new Set<string>();
+
 /**
  * Overview: a mortgage without a property behind it. Opens the "add property" window
  * by itself once per mortgage (also for mortgages uploaded before this existed), and
@@ -21,10 +23,14 @@ export function UnlinkedMortgageBanner({ accounts, onRenamed }: { accounts: Acco
 
   // Properties still carrying an older automatic name get the short one ("דירה ברח׳ יואב").
   useEffect(() => {
+    // Each account at most once per app run: if the saved name still differs afterwards (or the
+    // save fails), trying again on every reload would loop.
     const stale = accounts.filter(
-      (a) => a.kind === 'real_estate' && a.details?.usage && isAutoPropertyName(a.name, a.details) && a.name !== propertyName(a.details),
+      (a) =>
+        a.kind === 'real_estate' && a.details?.usage && isAutoPropertyName(a.name, a.details) && a.name !== propertyName(a.details) && !renameTried.has(a.id),
     );
     if (stale.length === 0) return;
+    for (const a of stale) renameTried.add(a.id);
     Promise.all(stale.map((a) => updateAccount(a.id, { name: propertyName(a.details ?? {}) })))
       .then(() => onRenamed?.())
       .catch(() => {});

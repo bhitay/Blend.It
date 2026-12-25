@@ -12,3 +12,10 @@
 - Never store or send ID or policy numbers.
 - Emails contain no amounts.
 - All amounts on screen go through `PrivateText`.
+
+## Things that froze the app (don't bring them back)
+- **Effects:** an effect must not depend on a function or object that changes when the data it loads changes. That was the reminders page loop. To run something once when a screen opens, use a ref (see `ReportReminders`).
+- **Popups:** use `components/AppModal`, never react-native's `Modal`. On the web an animated Modal can leave its dark backdrop on screen, and then every tap is blocked.
+- **Repeating checks:** use `lib/usePoll`. It never runs two at once, and it pauses in the background.
+- **Requests:** calls to `/api/*` use `fetchWithTimeout` (`lib/net.ts`). The database client already has a time limit.
+- **Checks:** `test/guards.test.ts` enforces the last three. The end-to-end test fails if any screen keeps calling the database while idle.

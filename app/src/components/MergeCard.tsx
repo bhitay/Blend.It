@@ -6,6 +6,7 @@ import { cancelMerge, confirmMerge, createMergeInvite, fetchLastMerge, fetchOpen
 import { formatDate } from '@/lib/format';
 import { isUndoWord, MERGE_CODE_MINUTES, reviewLines, UNDO_DAYS, UNDO_WORD, undoUntil, type MergeRow } from '@/lib/merge';
 import { Callout, EmailLine, MergeItemsList } from '@/components/MergeParts';
+import { usePoll } from '@/lib/usePoll';
 import { useHousehold, useSession } from '@/lib/session';
 import { formatInviteCode } from './InviteCard';
 import { Button, Card, colors, ErrorText, Field, Text, styles } from './ui';
@@ -64,20 +65,22 @@ export default function MergeCard() {
   );
 
   // While something is open: a countdown, and a refresh so the other side's step shows up.
+  const waiting = Boolean(open || code);
   useEffect(() => {
-    if (!open && !code) return;
+    if (!waiting) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(async () => {
+    return () => clearInterval(tick);
+  }, [waiting]);
+  usePoll(
+    async () => {
       const before = open;
       await load();
       // The invitee's household changes once the inviter confirms.
       if (before?.role === 'invitee') await refreshHousehold();
-    }, 8000);
-    return () => {
-      clearInterval(tick);
-      clearInterval(poll);
-    };
-  }, [open, code, load, refreshHousehold]);
+    },
+    8000,
+    waiting,
+  );
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);

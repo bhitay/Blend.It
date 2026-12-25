@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { fetchWithTimeout } from '@/lib/net';
 import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { Button, Card, colors, display, Field, ErrorText, Screen, styles, Text } from '@/components/ui';
 import { isAvailable } from '@/lib/deviceAuth';
@@ -12,7 +13,7 @@ function notifyAdmin() {
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
   supabase.auth.getSession().then(({ data }) => {
     const token = data.session?.access_token;
-    if (token) fetch(`${base}/api/signup`, { method: 'POST', headers: { authorization: `Bearer ${token}` } }).catch(() => {});
+    if (token) fetchWithTimeout(`${base}/api/signup`, { method: 'POST', headers: { authorization: `Bearer ${token}` } }).catch(() => {});
   });
 }
 

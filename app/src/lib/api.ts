@@ -1,4 +1,5 @@
 import { mergeError, type MergeMoves, type MergePreview, type MergeRow } from './merge';
+import { fetchWithTimeout } from './net';
 import { verifySignIn } from './mfa';
 import { supabase } from './supabase';
 import { KINDS, type AccountKind } from './accountKinds';
@@ -702,7 +703,7 @@ export function notifyMerge(mergeId: string, event: 'requested' | 'merged' | 'un
   supabase.auth.getSession().then(({ data }) => {
     const token = data.session?.access_token;
     if (!token) return;
-    fetch(`${base}/api/merge`, {
+    fetchWithTimeout(`${base}/api/merge`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ merge_id: mergeId, event }),
