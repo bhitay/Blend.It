@@ -103,6 +103,7 @@ await page.route('**/api/reminders', (route) => route.fulfill({ status: 200, con
 /** Household merge mocks (migrations 0016–0017). */
 const merge = {
   open: null,
+  last: null,
   calls: [],
   notices: [],
   preview: {
@@ -231,6 +232,12 @@ await page.route('https://mock.supabase.co/**', async (route) => {
     merge.calls.push(['confirm', req.postDataJSON()]);
     merge.open = null;
     return json(merge.preview.moves);
+  }
+  if (p === '/rest/v1/household_merges') return json(merge.last ? [merge.last] : []);
+  if (p === '/rest/v1/rpc/undo_merge') {
+    merge.calls.push(['undo', req.postDataJSON()]);
+    merge.last = null;
+    return json({ accounts: 3, policies: 2 });
   }
   if (p === '/rest/v1/rpc/cancel_merge') {
     merge.calls.push(['cancel', req.postDataJSON()]);
@@ -643,6 +650,13 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   });
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await settle(1200);
+  await page.evaluate(() => {
+    const vv = new EventTarget();
+    vv.height = window.innerHeight;
+    vv.offsetTop = 0;
+    window.__fakeVV = vv;
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+  });
   await page.getByLabel('עוזר', { exact: true }).locator('visible=true').last().click();
   await page.getByText('במה אפשר לעזור?').last().waitFor({ timeout: 5000 });
   await shot('view-chat-empty');
@@ -651,6 +665,19 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   const sent = asked.at(-1)?.messages;
   if (!sent || sent.length !== 1 || sent[0].role !== 'user' || sent[0].text !== 'איפה מעלים דוח ביטוח?') throw new Error(`sent: ${JSON.stringify(asked)}`);
   await shot('view-chat-answer');
+  // iPhone keyboard (web): the input sits right above it and the header stays on screen.
+  const kb = await page.evaluate(async () => {
+    const vv = window.__fakeVV;
+    vv.height = window.innerHeight - 300;
+    vv.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 400));
+    const input = document.querySelector('textarea[aria-label="שאלה לעוזר"], input[aria-label="שאלה לעוזר"]');
+    const r = input.getBoundingClientRect();
+    vv.height = window.innerHeight;
+    vv.dispatchEvent(new Event('resize'));
+    return { inputBottom: r.bottom, limit: window.innerHeight - 300, scrollY: window.scrollY };
+  });
+  if (kb.inputBottom > kb.limit || kb.inputBottom < kb.limit - 120 || kb.scrollY !== 0) throw new Error(`keyboard layout ${JSON.stringify(kb)}`);
   // Privacy mode hides the amount in the answer too (and shows it when amounts are shown).
   const hiding = (await page.getByLabel('הצגת סכומים', { exact: true }).locator('visible=true').count()) > 0;
   if (!hiding) await page.getByLabel('הסתרת סכומים', { exact: true }).locator('visible=true').last().click();
@@ -720,6 +747,23 @@ await step('household merge: enter a code, see who and what, confirm with the wo
   if (!merge.calls.some((c) => c[0] === 'confirm' && c[1].merge_id === 'm1')) throw new Error('confirm_merge not called');
   await settle(800);
   if (!merge.notices.some((n) => n.merge_id === 'm1' && n.event === 'merged')) throw new Error(`notices ${JSON.stringify(merge.notices)}`);
+
+  // Undo within 7 days: the word and the password; both sides are told.
+  merge.last = { id: 'm1', target_household_id: HID, source_household_id: 'h-old', inviter_id: UID, invitee_id: U2, status: 'merged', code_expires_at: null, summary: merge.preview.moves, created_at: '2026-12-24T09:00:00Z', requested_at: '2026-12-24T09:30:00Z', merged_at: new Date(Date.now() - 86400000).toISOString() };
+  await page.goto(`${BASE}/settings/household`, { waitUntil: 'networkidle' });
+  await settle(1000);
+  await page.getByText('אפשר לבטל את המיזוג עד', { exact: false }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await tap('ביטול המיזוג');
+  await page.getByText('מה יקרה בביטול', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  await page.locator('input:not([type="password"]):visible').last().fill('ביטול');
+  await page.locator('input[type="password"]:visible').last().fill('password123');
+  await shot('view-merge-undo');
+  await tap('ביטול המיזוג');
+  await page.getByText('המיזוג בוטל', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+  const undo = merge.calls.find((c) => c[0] === 'undo');
+  if (undo?.[1].merge_id !== 'm1' || undo?.[1].confirmation !== 'ביטול') throw new Error(`undo_merge got ${JSON.stringify(undo)}`);
+  await settle(800);
+  if (!merge.notices.some((n) => n.merge_id === 'm1' && n.event === 'undone')) throw new Error(`notices ${JSON.stringify(merge.notices)}`);
   page.off('request', onReq);
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await settle(800);

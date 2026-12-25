@@ -197,8 +197,17 @@ export async function GET(request: Request): Promise<Response> {
   } catch (e) {
     console.error('new-user notice failed', (e as Error).message);
   }
+  // Household merges older than 7 days: the backup and the old empty household go (0019).
+  let mergesFinished = 0;
+  try {
+    const r = await db.rpc('finish_old_merges');
+    if (r.error) throw new Error(r.error.message);
+    mergesFinished = (r.data as number) ?? 0;
+  } catch (e) {
+    console.error('merge cleanup failed', (e as Error).message);
+  }
   // Counts only: no emails or names in the response or the logs.
-  return json(200, { today, households: byHousehold.size, sent, failed, newUsers });
+  return json(200, { today, households: byHousehold.size, sent, failed, newUsers, mergesFinished });
 }
 
 // --- sample email from Settings ------------------------------------------------------

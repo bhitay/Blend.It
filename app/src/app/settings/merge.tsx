@@ -6,7 +6,7 @@ import { ReauthFields } from '@/components/MergeCard';
 import { Callout, EmailLine, MergeItemsList } from '@/components/MergeParts';
 import { Button, Card, colors, ErrorText, Field, Screen, Text, styles } from '@/components/ui';
 import { notifyMerge, previewMerge, reauthenticate, requestMerge } from '@/lib/api';
-import { isMergeWord, MERGE_WORD, reviewLines, type MergePreview } from '@/lib/merge';
+import { isMergeWord, MERGE_WORD, reviewLines, UNDO_DAYS, type MergePreview } from '@/lib/merge';
 
 /**
  * The invitee: enter the merge code → see exactly what happens and with whom → type the word
@@ -95,7 +95,7 @@ export default function MergeScreen() {
       <Card>
         <Callout tone="warn" icon="home-outline" title="אחרי המיזוג לא יהיה לך יותר משק בית משלך">
           <Text style={{ fontSize: 14 }}>יהיה רק משק הבית המשותף. המנהל/ת יראה/תראה את כל הנתונים שלך, ואת/ה תהיה/י חבר/ה בו.</Text>
-          <Text style={{ fontSize: 14 }}>לפני המיזוג נשמר גיבוי מלא של משק הבית שלך.</Text>
+          <Text style={{ fontSize: 14 }}>לפני המיזוג נשמר גיבוי מלא של משק הבית שלך, ואפשר לבטל את המיזוג בתוך {UNDO_DAYS} ימים.</Text>
         </Callout>
       </Card>
 

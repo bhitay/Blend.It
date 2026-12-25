@@ -4,12 +4,13 @@
 // confirm_merge); the app calls this right after, and it only sends emails:
 //   event "requested" (caller = the invitee, status requested) → the inviter: a request waits for you.
 //   event "merged"    (caller = the inviter, status merged)    → both, and the admin.
+//   event "undone"    (caller = either side, status undone)    → both, and the admin.
 // Each email goes out once (claim_merge_notice), however often it's called. No amounts in them.
 //
 // Environment: the email and Supabase settings at the top of api/reminders.ts; ADMIN_NOTIFY_MAIL (optional).
 
 import { createClient } from '@supabase/supabase-js';
-import { adminMergedEmail, mergedEmail, requestedEmail, type MergeMoves } from '../src/lib/merge';
+import { adminMergedEmail, mergedEmail, requestedEmail, undoneEmail, type MergeMoves } from '../src/lib/merge';
 import { adminNotifyEmail, admin, appUrl, env, json, missingNames, sendEmail, supabaseUrl } from './_mail';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!url || !env('EXPO_PUBLIC_SUPABASE_KEY')) return json(500, { error: 'Supabase is not configured on the server.' });
   const body = (await request.json().catch(() => null)) as { merge_id?: unknown; event?: unknown } | null;
   const mergeId = typeof body?.merge_id === 'string' && UUID.test(body.merge_id) ? body.merge_id : null;
-  const event = body?.event === 'requested' || body?.event === 'merged' ? body.event : null;
+  const event = body?.event === 'requested' || body?.event === 'merged' || body?.event === 'undone' ? body.event : null;
   if (!mergeId || !event) return json(400, { error: 'Bad request.' });
 
   const me = await createClient(url, env('EXPO_PUBLIC_SUPABASE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } }).auth.getUser(token);
@@ -39,7 +40,8 @@ export async function POST(request: Request): Promise<Response> {
   const allowed =
     m &&
     ((event === 'requested' && m.status === 'requested' && m.invitee_id === user.id) ||
-      (event === 'merged' && m.status === 'merged' && m.inviter_id === user.id));
+      (event === 'merged' && m.status === 'merged' && m.inviter_id === user.id) ||
+      (event === 'undone' && m.status === 'undone' && (m.inviter_id === user.id || m.invitee_id === user.id)));
   if (!allowed || !m.inviter_id || !m.invitee_id) return json(200, { sent: 0 });
 
   const claimed = await db.rpc('claim_merge_notice', { mid: mergeId, event });
@@ -62,16 +64,17 @@ export async function POST(request: Request): Promise<Response> {
       }
     } else {
       const name = household.data?.name ?? '';
+      const build = event === 'undone' ? undoneEmail : mergedEmail;
       if (inviterEmail) {
-        await sendEmail(inviterEmail, mergedEmail('inviter', name, inviteeEmail, link));
+        await sendEmail(inviterEmail, build('inviter', name, inviteeEmail, link));
         sent++;
       }
       if (inviteeEmail) {
-        await sendEmail(inviteeEmail, mergedEmail('invitee', name, inviterEmail, link));
+        await sendEmail(inviteeEmail, build('invitee', name, inviterEmail, link));
         sent++;
       }
       const adminTo = adminNotifyEmail();
-      if (adminTo) await sendEmail(adminTo, adminMergedEmail(inviterEmail, inviteeEmail, link)).catch(() => {});
+      if (adminTo) await sendEmail(adminTo, adminMergedEmail(inviterEmail, inviteeEmail, link, event === 'undone')).catch(() => {});
     }
     return json(200, { sent });
   } catch (e) {

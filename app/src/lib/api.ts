@@ -659,6 +659,11 @@ export async function cancelMerge(mergeId: string): Promise<void> {
   await mergeRpc('cancel_merge', { merge_id: mergeId });
 }
 
+/** Either side, within 7 days, after a fresh sign-in: B gets their own household back. */
+export async function undoMerge(mergeId: string, confirmation: string): Promise<void> {
+  await mergeRpc('undo_merge', { merge_id: mergeId, confirmation });
+}
+
 /**
  * A fresh sign-in with the password, right before a merge step: the server accepts a merge
  * only from a sign-in under 10 minutes old.
@@ -675,7 +680,7 @@ export async function reauthenticate(password: string, mfaCode?: string): Promis
 }
 
 /** Emails about the merge (api/merge.ts). Best effort: the merge itself already happened. */
-export function notifyMerge(mergeId: string, event: 'requested' | 'merged'): void {
+export function notifyMerge(mergeId: string, event: 'requested' | 'merged' | 'undone'): void {
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
   supabase.auth.getSession().then(({ data }) => {
     const token = data.session?.access_token;

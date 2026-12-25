@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
-import { cancelMerge, confirmMerge, createMergeInvite, fetchLastMerge, fetchOpenMerge, notifyMerge, reauthenticate, type OpenMerge } from '@/lib/api';
+import { cancelMerge, confirmMerge, createMergeInvite, fetchLastMerge, fetchOpenMerge, notifyMerge, reauthenticate, undoMerge, type OpenMerge } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { MERGE_CODE_MINUTES, reviewLines, type MergeRow } from '@/lib/merge';
+import { isUndoWord, MERGE_CODE_MINUTES, reviewLines, UNDO_DAYS, UNDO_WORD, undoUntil, type MergeRow } from '@/lib/merge';
 import { Callout, EmailLine, MergeItemsList } from '@/components/MergeParts';
 import { useHousehold, useSession } from '@/lib/session';
 import { formatInviteCode } from './InviteCard';
@@ -45,8 +45,10 @@ export default function MergeCard() {
   const [mfa, setMfa] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ title: string; text: string } | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [undoing, setUndoing] = useState(false);
+  const [word, setWord] = useState('');
 
   const load = useCallback(async () => {
     const [o, l] = await Promise.all([fetchOpenMerge().catch(() => null), fetchLastMerge(household.id).catch(() => null)]);
@@ -94,9 +96,9 @@ export default function MergeCard() {
       <Card>
         <View style={styles.row}>
           <Ionicons name="checkmark-circle" size={22} color={colors.positive} />
-          <Text style={{ fontWeight: '700', flex: 1 }}>משקי הבית מוזגו</Text>
+          <Text style={{ fontWeight: '700', flex: 1 }}>{done.title}</Text>
         </View>
-        <Text style={styles.muted}>{done}</Text>
+        <Text style={styles.muted}>{done.text}</Text>
       </Card>
     );
   }
@@ -125,6 +127,7 @@ export default function MergeCard() {
         ) : null}
         <Callout tone="info" icon="shield-checkmark-outline" title="את/ה נשאר/ת המנהל/ת">
           <Text style={{ fontSize: 14 }}>אחרי האישור יהיה משק בית משותף אחד. החבר/ה החדש/ה יראה/תראה את כל הנתונים שלו. לפני המיזוג נשמר גיבוי מלא.</Text>
+          <Text style={{ fontSize: 14 }}>כל אחד מכם יכול לבטל את המיזוג בתוך {UNDO_DAYS} ימים.</Text>
         </Callout>
         <ReauthFields password={password} setPassword={setPassword} code={mfa} setCode={setMfa} />
         <ErrorText>{error}</ErrorText>
@@ -137,7 +140,7 @@ export default function MergeCard() {
               await confirmMerge(open.id);
               notifyMerge(open.id, 'merged');
               setPassword('');
-              setDone('החבר/ה החדש/ה הצטרף/ה למשק הבית, וכל הנתונים שלו/ה כאן. נשלח מייל לשניכם.');
+              setDone({ title: 'משקי הבית מוזגו', text: `החבר/ה החדש/ה הצטרף/ה למשק הבית, וכל הנתונים שלו/ה כאן. נשלח מייל לשניכם. אפשר לבטל בתוך ${UNDO_DAYS} ימים.` });
               await refreshHousehold();
             })
           }
@@ -192,7 +195,53 @@ export default function MergeCard() {
   }
 
   if (!solo) {
-    return last?.merged_at ? <Text style={[styles.muted, { fontSize: 13 }]}>משקי הבית מוזגו ב-{formatDate(last.merged_at)}.</Text> : null;
+    if (!last?.merged_at) return null;
+    const until = undoUntil(last.merged_at);
+    const side = userId === last.inviter_id || userId === last.invitee_id;
+    if (!until || !side) return <Text style={[styles.muted, { fontSize: 13 }]}>משקי הבית מוזגו ב-{formatDate(last.merged_at)}.</Text>;
+    return (
+      <Card>
+        <View style={[styles.row, { gap: 8 }]}>
+          <Ionicons name="git-merge-outline" size={20} color={colors.primary} />
+          <Text style={{ fontWeight: '700', flex: 1 }}>משקי הבית מוזגו ב-{formatDate(last.merged_at)}</Text>
+        </View>
+        <Text style={[styles.muted, { fontSize: 13 }]}>אפשר לבטל את המיזוג עד {formatDate(until)}.</Text>
+        {!undoing ? (
+          <Button title="ביטול המיזוג" variant="secondary" onPress={() => setUndoing(true)} />
+        ) : (
+          <>
+            <Callout tone="warn" icon="arrow-undo-outline" title="מה יקרה בביטול">
+              <Text style={{ fontSize: 14 }}>
+                {userId === last.invitee_id ? 'משק הבית שלך יחזור, עם כל מה שהבאת למיזוג (וגם מה שנוסף לחשבונות האלה מאז).' : 'מי שהצטרף/ה יחזור/תחזור למשק בית נפרד, עם כל מה שהביא/ה למיזוג.'}
+              </Text>
+              <Text style={{ fontSize: 14 }}>חשבון משותף נשאר כאן, ולצד השני חוזר העותק שלו. מה שנוסף כאן אחרי המיזוג נשאר כאן.</Text>
+            </Callout>
+            <Field label={`כדי לאשר, הקלידו "${UNDO_WORD}"`} value={word} onChangeText={setWord} autoCorrect={false} />
+            <ReauthFields password={password} setPassword={setPassword} code={mfa} setCode={setMfa} />
+            <ErrorText>{error}</ErrorText>
+            <Button
+              title="ביטול המיזוג"
+              variant="danger"
+              loading={busy}
+              disabled={!isUndoWord(word) || !password}
+              onPress={() =>
+                run(async () => {
+                  await reauthenticate(password, mfa || undefined);
+                  await undoMerge(last.id, word);
+                  notifyMerge(last.id, 'undone');
+                  setPassword('');
+                  setWord('');
+                  setUndoing(false);
+                  setDone({ title: 'המיזוג בוטל', text: 'כל אחד חזר למשק הבית שלו, ונשלח מייל לשניכם.' });
+                  await refreshHousehold();
+                })
+              }
+            />
+            <Button title="חזרה" variant="secondary" disabled={busy} onPress={() => setUndoing(false)} />
+          </>
+        )}
+      </Card>
+    );
   }
 
   return (

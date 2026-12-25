@@ -162,3 +162,10 @@ psql <db> -v ON_ERROR_STOP=1 -f supabase/tests/household_merge.sql
 - מי שיש לו משק בית עם נתונים לא יכול להצטרף למשק בית נוסף בקוד הזמנה.
 
 גם פונקציית המיזוג עצמה בודקת, לפני שהיא מסיימת, שכל התנועות והיתרות עברו. אם חסר משהו, שום דבר לא משתנה.
+
+### Undoing a household merge (0019)
+- `undo_merge` is allowed only for the two sides of the merge, within 7 days, after a fresh sign-in and with the word "ביטול".
+- It restores B's household from the backup, including anything deleted since the merge.
+- Before committing, it checks that every account, transaction, balance, policy and income in the backup is in B's household again. Otherwise nothing changes.
+  - Mutation check: with the account restore removed, the undo fails and rolls back.
+- `finish_old_merges` (service role only, called by the daily job) deletes backups and B's old empty household after 7 days. App users can't call it (tested).

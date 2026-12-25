@@ -3,6 +3,19 @@
 
 export const MERGE_WORD = 'מיזוג';
 export const MERGE_CODE_MINUTES = 30;
+export const UNDO_WORD = 'ביטול';
+export const UNDO_DAYS = 7;
+
+/** Until when a merge can be undone (ISO), or null if it can't anymore. */
+export function undoUntil(mergedAt: string | null, now: Date = new Date()): string | null {
+  if (!mergedAt) return null;
+  const until = new Date(new Date(mergedAt).getTime() + UNDO_DAYS * 86400000);
+  return until > now ? until.toISOString() : null;
+}
+
+export function isUndoWord(text: string): boolean {
+  return text.trim() === UNDO_WORD;
+}
 
 /** What the server says would move (public.merge_summary). */
 export type MergeMoves = {
@@ -90,6 +103,12 @@ export function mergeError(message: string): string {
   if (/households changed/i.test(m)) return 'משהו השתנה במשקי הבית מאז הבקשה. התחילו מחדש.';
   if (/would be lost|merge check failed/i.test(m)) return 'המיזוג נעצר כדי לא לאבד נתונים. שום דבר לא השתנה. כתבו לנו.';
   if (/not your merge/i.test(m)) return 'אין לך הרשאה לבקשה הזו.';
+  if (/type the word/i.test(m)) return `צריך להקליד את המילה "${UNDO_WORD}".`;
+  if (/undo window has passed/i.test(m)) return `עברו ${UNDO_DAYS} ימים מהמיזוג, ואי אפשר כבר לבטל אותו.`;
+  if (/cannot be undone|backup for this merge is gone/i.test(m)) return 'אי אפשר לבטל את המיזוג הזה.';
+  if (/only the two sides/i.test(m)) return 'רק שני הצדדים של המיזוג יכולים לבטל אותו.';
+  if (/changed since the merge/i.test(m)) return 'משהו השתנה במשקי הבית מאז המיזוג, ואי אפשר לבטל אותו אוטומטית. כתבו לנו.';
+  if (/undo check failed/i.test(m)) return 'הביטול נעצר כדי לא לאבד נתונים. שום דבר לא השתנה. כתבו לנו.';
   return m || 'משהו השתבש. נסו שוב.';
 }
 
@@ -126,12 +145,25 @@ export function mergedEmail(role: 'inviter' | 'invitee', householdName: string, 
     role === 'inviter'
       ? `${otherEmail} הצטרף/ה למשק הבית "${householdName}", וכל הנתונים שלו/ה עברו אליו. את/ה נשאר/ת המנהל/ת.`
       : `משק הבית שלך מוזג לתוך "${householdName}" של ${otherEmail}. כל הנתונים שלך עברו לשם, ושניכם רואים אותם.`,
-    'לפני המיזוג נשמר גיבוי מלא.',
+    `לפני המיזוג נשמר גיבוי מלא. כל אחד מכם יכול לבטל את המיזוג בתוך ${UNDO_DAYS} ימים: תפריט ← הגדרות ← משק הבית.`,
     'אם לא אישרת את המיזוג, השיבו למייל הזה מיד.',
   ], appUrl);
 }
 
+/** To both: the merge was undone. */
+export function undoneEmail(role: 'inviter' | 'invitee', householdName: string, otherEmail: string, appUrl: string): MergeEmail {
+  return render('המיזוג בוטל', [
+    role === 'inviter'
+      ? `המיזוג עם ${otherEmail} בוטל. הנתונים שלו/ה חזרו למשק הבית הנפרד שלו/ה, ו"${householdName}" חזר להיות כמו לפני המיזוג.`
+      : `המיזוג עם "${householdName}" של ${otherEmail} בוטל. משק הבית שלך חזר, עם כל הנתונים שלך.`,
+    'מה שנוסף למשק הבית המשותף אחרי המיזוג נשאר שם.',
+    'אם לא ביקשת לבטל, השיבו למייל הזה מיד.',
+  ], appUrl);
+}
+
 /** To the admin (ADMIN_NOTIFY_MAIL): a merge happened. Emails only. */
-export function adminMergedEmail(inviterEmail: string, inviteeEmail: string, appUrl: string): MergeEmail {
-  return render('בוצע מיזוג משקי בית', [`${inviteeEmail} מוזג/ה לתוך משק הבית של ${inviterEmail}.`], appUrl);
+export function adminMergedEmail(inviterEmail: string, inviteeEmail: string, appUrl: string, undone = false): MergeEmail {
+  return undone
+    ? render('בוטל מיזוג משקי בית', [`המיזוג של ${inviteeEmail} לתוך משק הבית של ${inviterEmail} בוטל.`], appUrl)
+    : render('בוצע מיזוג משקי בית', [`${inviteeEmail} מוזג/ה לתוך משק הבית של ${inviterEmail}.`], appUrl);
 }

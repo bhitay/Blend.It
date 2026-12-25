@@ -83,7 +83,7 @@ export const SCREENS: Record<ScreenId, { label: string; href: string; about: str
   new_plan: { label: 'תכנית חדשה', href: '/plans/edit', about: 'add a future plan' },
   new_property: { label: 'הוספת דירה', href: '/property', about: 'add an apartment / real estate' },
   settings: { label: 'הגדרות', href: '/settings', about: 'settings: security (Face ID, two-step), display, version' },
-  household: { label: 'בני משפחה', href: '/settings/household', about: 'family members, invite code' },
+  household: { label: 'משק הבית', href: '/settings/household', about: 'family members, invite code, merging two households (merge code, approve, undo within 7 days)' },
   notifications: { label: 'תזכורות', href: '/settings/notifications', about: 'email reminders to upload reports' },
   frequencies: { label: 'תדירות דוחות', href: '/settings/frequencies', about: 'how often each kind of report is expected' },
   display: { label: 'תצוגה', href: '/settings/display', about: 'light / dark mode, hiding amounts' },

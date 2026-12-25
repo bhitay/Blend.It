@@ -287,6 +287,88 @@ begin
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
   end;
   reset role;
+
+  -- ---- Undo (0019) ----
+  if to_regprocedure('public.undo_merge(uuid,text)') is not null then
+    -- Life goes on in the shared household: A deletes B's home, a transaction is added to B's
+    -- pension, and B adds a new account.
+    delete from public.accounts where id = '00000000-0000-4000-c000-0000000000b3';
+    insert into public.transactions (account_id, external_id, date, amount, description)
+      values ('00000000-0000-4000-c000-0000000000b2', 'after-1', current_date, 100, 'הפקדה');
+    insert into public.accounts (id, household_id, owner_user_id, kind, name)
+      values ('00000000-0000-4000-c000-0000000000b9', ha, b, 'savings', 'חדש של ב');
+
+    -- C can't; a stale sign-in or a missing word can't.
+    perform set_config('request.jwt.claims', pg_temp.claims(c), true);
+    set local role authenticated;
+    begin
+      perform public.undo_merge(mid, 'ביטול');
+      raise exception 'FAIL: a stranger undid a merge';
+    exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+    end;
+    reset role;
+    perform set_config('request.jwt.claims', pg_temp.claims(b, 3600), true);
+    set local role authenticated;
+    begin
+      perform public.undo_merge(mid, 'ביטול');
+      raise exception 'FAIL: undo with a stale sign-in';
+    exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+    end;
+    reset role;
+    perform set_config('request.jwt.claims', pg_temp.claims(b), true);
+    set local role authenticated;
+    begin
+      perform public.undo_merge(mid, 'כן');
+      raise exception 'FAIL: undo without the word';
+    exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+    end;
+    -- B undoes.
+    perform public.undo_merge(mid, 'ביטול');
+    reset role;
+
+    if (select role from public.household_members where household_id = hb and user_id = b) <> 'owner' then raise exception 'FAIL: B is not back as owner'; end if;
+    if exists (select 1 from public.household_members where household_id = ha and user_id = b) then raise exception 'FAIL: B still in A''s household'; end if;
+    if (select count(*) from public.household_members where household_id = ha) <> 1 then raise exception 'FAIL: A''s members after undo'; end if;
+    if (select count(*) from public.accounts where household_id = hb) <> 3 then raise exception 'FAIL: B''s accounts after undo: %', (select count(*) from public.accounts where household_id = hb); end if;
+    if (select household_id from public.accounts where id = '00000000-0000-4000-c000-0000000000b3') <> hb then raise exception 'FAIL: deleted account not restored'; end if;
+    if (select household_id from public.accounts where id = '00000000-0000-4000-c000-0000000000b1') <> hb then raise exception 'FAIL: B''s copy of the joint account not restored'; end if;
+    if (select count(*) from public.transactions t join public.accounts x on x.id = t.account_id where x.household_id = hb) <> 5 then raise exception 'FAIL: B''s transactions after undo'; end if;
+    if not exists (select 1 from public.transactions where account_id = '00000000-0000-4000-c000-0000000000b2' and external_id = 'after-1') then raise exception 'FAIL: what was added since was lost'; end if;
+    if (select count(*) from public.balance_snapshots where account_id = '00000000-0000-4000-c000-0000000000b1') <> 2 then raise exception 'FAIL: joint copy balances'; end if;
+    if (select count(*) from public.accounts where household_id = ha) <> 3 then raise exception 'FAIL: A''s accounts after undo'; end if;
+    if (select count(*) from public.transactions where account_id = '00000000-0000-4000-c000-0000000000a1') <> 3 then raise exception 'FAIL: A''s joint account changed'; end if;
+    if (select owner_user_id from public.accounts where id = '00000000-0000-4000-c000-0000000000b9') is not null then raise exception 'FAIL: B''s new account still names B'; end if;
+    if (select count(*) from public.insurance_policies where household_id = hb) <> 2 or (select count(*) from public.insurance_policies where household_id = ha) <> 1 then raise exception 'FAIL: policies after undo'; end if;
+    if (select household_id from public.recurring_incomes where id = '00000000-0000-4000-e000-0000000000b1') <> hb then raise exception 'FAIL: income not back'; end if;
+    if (select account_id from public.future_plans where id = '00000000-0000-4000-f000-0000000000b1') <> '00000000-0000-4000-c000-0000000000b1' then raise exception 'FAIL: plan not back on B''s account'; end if;
+    if (select account_id from public.imports where household_id = hb and file_name = 'b.xlsx') <> '00000000-0000-4000-c000-0000000000b1' then raise exception 'FAIL: import not back'; end if;
+    if exists (select 1 from public.merchant_categories where household_id = ha and merchant = 'דלק') then raise exception 'FAIL: B''s category left in A'; end if;
+    if not exists (select 1 from public.merchant_categories where household_id = hb and merchant = 'דלק') then raise exception 'FAIL: B''s category not back'; end if;
+    if (select category from public.merchant_categories where household_id = ha and merchant = 'סופר') <> 'מזון (של א)' then raise exception 'FAIL: A''s category touched'; end if;
+    if (select status from public.household_merges where id = mid) <> 'undone' then raise exception 'FAIL: audit status after undo'; end if;
+
+    -- B sees only their own again; A doesn't see B's.
+    perform set_config('request.jwt.claims', pg_temp.claims(a, 600), true);
+    set local role authenticated;
+    if exists (select 1 from public.accounts where id in ('00000000-0000-4000-c000-0000000000b1', '00000000-0000-4000-c000-0000000000b2')) then raise exception 'LEAK: A still sees B''s accounts'; end if;
+    begin
+      perform public.undo_merge(mid, 'ביטול');
+      raise exception 'FAIL: undone twice';
+    exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if;
+    end;
+    begin
+      perform public.finish_old_merges();
+      raise exception 'FAIL: app users can run the cleanup';
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+
+    -- After 7 days the daily job removes the backup (B's household stays: it's in use again).
+    update public.household_merges set merged_at = now() - interval '8 days' where id = mid;
+    if public.finish_old_merges() <> 1 then raise exception 'FAIL: cleanup count'; end if;
+    if exists (select 1 from public.merge_backups where merge_id = mid) then raise exception 'FAIL: backup kept after 7 days'; end if;
+    if not exists (select 1 from public.households where id = hb) then raise exception 'FAIL: cleanup removed a household in use'; end if;
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------------
