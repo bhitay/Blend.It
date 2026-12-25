@@ -2,8 +2,8 @@
 //
 // GET  – the daily job (Vercel Cron, see vercel.json). Vercel sends "Authorization: Bearer
 //        <CRON_SECRET>"; anything else is refused. For every member who turned on email
-//        reminders: what's due in their household → an email when a report becomes due,
-//        then weekly while it's missing (lib/reminders.ts). reminder_log remembers what was sent.
+//        reminders: one email per report, at the remind-ahead time the household chose
+//        (lib/reminders.ts), never repeated. reminder_log remembers what was sent.
 // POST – "send a sample email" from Settings: the signed-in member only, right now, with
 //        what's due in their household. Doesn't touch reminder_log.
 //
