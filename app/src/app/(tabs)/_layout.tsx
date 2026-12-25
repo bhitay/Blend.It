@@ -1,8 +1,10 @@
 import { Tabs } from 'expo-router';
+import ChatButton from '@/components/ChatButton';
 import GlassTabBar from '@/components/GlassTabBar';
 import HeaderMenu from '@/components/HeaderMenu';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { colors, fonts } from '@/components/ui';
+import { View } from 'react-native';
 import { useDueReports } from '@/lib/dueReports';
 
 // Bottom bar: בית, הון, [+], תזרים, ביטוחים (components/GlassTabBar.tsx draws it and the "+" in
@@ -19,9 +21,14 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.bg },
-        // Right to left: "left" is drawn on the right (the menu), "right" on the left (hide amounts).
+        // Right to left: "left" is drawn on the right (the menu), "right" on the left (the assistant, hide amounts).
         headerLeft: () => <HeaderMenu />,
-        headerRight: () => <PrivacyToggle />,
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <ChatButton />
+            <PrivacyToggle />
+          </View>
+        ),
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarLabel: 'בית' }} />

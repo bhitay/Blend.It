@@ -579,6 +579,49 @@ await step('תזרים: "מה השתנה החודש" flags a subscription that w
   transactions.splice(transactions.findIndex((t) => t.id === 'c1'), 5);
 });
 
+await step('the assistant: a question, an answer with a "פתח" button that opens the screen', async () => {
+  const asked = [];
+  await page.route('**/api/chat', (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    asked.push(body);
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ text: 'מעלים את הדוח מהר הביטוח: ביטוחים ← ייבוא מהר הביטוח. שם גם רואים שאתם משלמים 450 ₪ בחודש.', action: { label: 'ייבוא מהר הביטוח', href: '/insurance/import' } }),
+    });
+  });
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await settle(1200);
+  await page.getByLabel('עוזר', { exact: true }).locator('visible=true').last().click();
+  await page.getByText('במה אפשר לעזור?').last().waitFor({ timeout: 5000 });
+  await shot('view-chat-empty');
+  await tap('איפה מעלים דוח ביטוח?');
+  await page.getByText('פתח: ייבוא מהר הביטוח').last().waitFor({ timeout: 5000 });
+  const sent = asked.at(-1)?.messages;
+  if (!sent || sent.length !== 1 || sent[0].role !== 'user' || sent[0].text !== 'איפה מעלים דוח ביטוח?') throw new Error(`sent: ${JSON.stringify(asked)}`);
+  await shot('view-chat-answer');
+  // Privacy mode hides the amount in the answer too (and shows it when amounts are shown).
+  const hiding = (await page.getByLabel('הצגת סכומים', { exact: true }).locator('visible=true').count()) > 0;
+  if (!hiding) await page.getByLabel('הסתרת סכומים', { exact: true }).locator('visible=true').last().click();
+  await settle(300);
+  if ((await page.evaluate(() => document.body.innerText)).includes('450')) throw new Error('the amount showed in privacy mode');
+  await page.getByLabel('הצגת סכומים', { exact: true }).locator('visible=true').last().click();
+  await settle(300);
+  if (!(await page.evaluate(() => document.body.innerText)).includes('450')) throw new Error('the amount is missing with amounts shown');
+  // A follow-up question sends the conversation so far.
+  await page.fill('textarea[aria-label="שאלה לעוזר"], input[aria-label="שאלה לעוזר"]', 'ומה עם ביטוח רכב?');
+  await page.getByLabel('שליחה', { exact: true }).locator('visible=true').last().click();
+  await page.getByText('ומה עם ביטוח רכב?').last().waitFor({ timeout: 3000 });
+  await settle(800);
+  const roles = asked.at(-1).messages.map((m) => m.role).join(',');
+  if (roles !== 'user,assistant,user') throw new Error(`history sent: ${roles}`);
+  if (hiding) await page.getByLabel('הסתרת סכומים', { exact: true }).locator('visible=true').last().click();
+  await tap('פתח: ייבוא מהר הביטוח');
+  await settle(1200);
+  if (!page.url().includes('/insurance/import')) throw new Error(`didn't open the import (${page.url()})`);
+  await shot('view-chat-opened');
+});
+
 await browser.close();
 
 if (problems.length) {
