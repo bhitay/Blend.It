@@ -665,17 +665,25 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   const sent = asked.at(-1)?.messages;
   if (!sent || sent.length !== 1 || sent[0].role !== 'user' || sent[0].text !== 'איפה מעלים דוח ביטוח?') throw new Error(`sent: ${JSON.stringify(asked)}`);
   await shot('view-chat-answer');
-  // iPhone keyboard (web): the input sits right above it and the header stays on screen.
+  // iPhone keyboard (web), as a real iPhone reports it: innerHeight shrinks too, and the page
+  // scrolls. The input must sit right above the keyboard and the header stay on screen.
   const kb = await page.evaluate(async () => {
+    const full = window.innerHeight;
     const vv = window.__fakeVV;
-    vv.height = window.innerHeight - 300;
-    vv.dispatchEvent(new Event('resize'));
-    await new Promise((r) => setTimeout(r, 400));
     const input = document.querySelector('textarea[aria-label="שאלה לעוזר"], input[aria-label="שאלה לעוזר"]');
-    const r = input.getBoundingClientRect();
-    vv.height = window.innerHeight;
+    input.focus();
+    vv.height = full - 340;
+    Object.defineProperty(window, 'innerHeight', { value: full - 340, configurable: true });
     vv.dispatchEvent(new Event('resize'));
-    return { inputBottom: r.bottom, limit: window.innerHeight - 300, scrollY: window.scrollY };
+    await new Promise((r) => setTimeout(r, 800));
+    const r = input.getBoundingClientRect();
+    const out = { inputBottom: r.bottom, limit: full - 340, scrollY: window.scrollY };
+    input.blur();
+    vv.height = full;
+    Object.defineProperty(window, 'innerHeight', { value: full, configurable: true });
+    vv.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 800));
+    return out;
   });
   if (kb.inputBottom > kb.limit || kb.inputBottom < kb.limit - 120 || kb.scrollY !== 0) throw new Error(`keyboard layout ${JSON.stringify(kb)}`);
   // Privacy mode hides the amount in the answer too (and shows it when amounts are shown).

@@ -80,13 +80,17 @@ test('undo: 7 days, the exact word, Hebrew errors, an email without amounts', ()
   assert.match(mergedEmail('inviter', 'הבית', 'x@example.com', '').text, /לבטל את המיזוג בתוך 7 ימים/);
 });
 
-import { coveredBottom } from '../src/lib/viewport';
+import { coveredBottom, nextBaseline } from '../src/lib/viewport';
 
-test('keyboard inset on the web: what the keyboard covers, not toolbars', () => {
-  assert.equal(coveredBottom(844, 844, 0), 0);
-  assert.equal(coveredBottom(844, 810, 0), 0, 'a toolbar is not a keyboard');
-  assert.equal(coveredBottom(844, 450, 0), 394);
-  assert.equal(coveredBottom(844, 450, 120), 274, 'Safari scrolled the page up');
+test('keyboard inset on the web: against the height before the keyboard, not innerHeight', () => {
+  assert.equal(coveredBottom(844, 844), 0);
+  assert.equal(coveredBottom(844, 800), 0, 'a toolbar is not a keyboard');
+  assert.equal(coveredBottom(844, 450), 394, 'keyboard + accessory bar');
+  let b = nextBaseline(null, 390, 844);
+  b = nextBaseline(b, 390, 450);
+  assert.equal(b.height, 844, 'the keyboard does not lower the baseline');
+  b = nextBaseline(b, 844, 390);
+  assert.deepEqual(b, { width: 844, height: 390 }, 'rotation resets it');
 });
 
 import { SCREENS } from '../src/lib/chat';
