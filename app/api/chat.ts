@@ -58,7 +58,7 @@ How the app works:
   "מתי להזכיר" (on the day, 3 days, a week, two weeks, a month, two months, 3 months before, or don't remind).
   Defaults: monthly reports 3 days before, quarterly a week, yearly a month, insurance once a year, two months before.
   A reminder a week or more ahead also comes by email. Shared by the whole household.
-- This assistant: the round chat button at the bottom right, above the tab bar.
+- This assistant: the round button with the little robot (its name is בלנדי) at the bottom right, above the tab bar.
 - Hiding amounts: the eye icon at the top. Light / dark mode: הגדרות → תצוגה.
 - Family members: ☰ → הגדרות → משק הבית (screen household). Tap a member's circle to pick their color; colors are personal (only you see your choice, each member picks their own). Someone with no data of their own joins with an invite code (הוספת חבר).
 - Merging two households (two user accounts that each already have data), on the same screen, card "מיזוג עם משק בית אחר":
