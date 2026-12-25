@@ -63,3 +63,19 @@ test('item by item: grouped by type with names, flags for joint and look-alike, 
   assert.match(historyLine(moves)!, /תנועה אחת, 12 עדכוני יתרה/);
   assert.equal(historyLine({ ...moves, transactions: 0, snapshots: 0, imports: 0 }), null);
 });
+
+import { isUndoWord, undoneEmail, undoUntil } from '../src/lib/merge';
+
+test('undo: 7 days, the exact word, Hebrew errors, an email without amounts', () => {
+  const now = new Date('2026-12-25T12:00:00Z');
+  assert.equal(undoUntil('2026-12-20T12:00:00Z', now), '2026-12-27T12:00:00.000Z');
+  assert.equal(undoUntil('2026-12-17T12:00:00Z', now), null);
+  assert.equal(undoUntil(null, now), null);
+  assert.ok(isUndoWord(' ביטול ') && !isUndoWord('בטל'));
+  assert.match(mergeError('the undo window has passed'), /7 ימים/);
+  assert.match(mergeError('undo check failed: 3 row(s) would be lost'), /שום דבר לא השתנה/);
+  const e = undoneEmail('invitee', 'הבית', 'a<b>@example.com', 'https://app.example');
+  assert.match(e.text, /משק הבית שלך חזר/);
+  assert.ok(e.html.includes('a&lt;b&gt;') && !/₪/.test(e.text));
+  assert.match(mergedEmail('inviter', 'הבית', 'x@example.com', '').text, /לבטל את המיזוג בתוך 7 ימים/);
+});
