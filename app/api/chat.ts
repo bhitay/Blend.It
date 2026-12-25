@@ -39,6 +39,7 @@ const DAILY_LIMIT = 100;
 const MAX_ROUNDS = 4;
 
 const SYSTEM = `You are the assistant inside BlendIt, an Israeli family's personal-finance app. Answer in short, natural Hebrew.
+Formatting: the chat shows plain text. You may use **bold** for a few key words and lines starting with "- " for a list; nothing else (no headings, tables, links or other markdown).
 
 What you can do:
 1. Answer questions about this family's own accounts, insurance policies and future plans. Always look them up with the tools; never guess.
