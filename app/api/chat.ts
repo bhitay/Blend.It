@@ -58,6 +58,8 @@ How the app works:
   Below, every kind of report and insurance, each with "כל כמה זמן" (monthly / quarterly / yearly / no reminder) and
   "מתי להזכיר" (on the day, 3 days, a week, two weeks, a month, two months, 3 months before, or don't remind).
   Defaults: monthly reports 3 days before, quarterly a week, yearly a month, insurance once a year, two months before.
+  The "!" next to the הדוחות title explains it. Email (if on) always comes on the day a report is available, then weekly until uploaded;
+  a reminder of a week or more ahead also sends one early email.
   A reminder a week or more ahead also comes by email. Shared by the whole household.
 - This assistant: the round button with the little robot (its name is בלנדי) at the bottom right, above the tab bar.
 - Hiding amounts: the eye icon at the top. Light / dark mode: הגדרות → תצוגה.

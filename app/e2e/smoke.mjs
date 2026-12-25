@@ -357,7 +357,16 @@ await step('reminders page: email on top, every report in full, how often + how 
     if (!(await page.getByText(name, { exact: true }).count())) throw new Error(`missing row: ${name}`);
   }
   if (!(await page.getByLabel('ביטוחים (עדכון מהר הביטוח): שנתי · חודשיים לפני', { exact: true }).count())) throw new Error('insurance default is not yearly, two months ahead');
+  // The explanation is behind the "!" next to the title, as bullets, not a paragraph under the list.
+  if (await page.getByText('"כל כמה זמן": מתי יוצא דוח חדש.', { exact: true }).locator('visible=true').count()) throw new Error('explanation still shown under the list');
   await shot('view-reminders');
+  await page.getByLabel('הסבר על התזכורות', { exact: true }).click();
+  await page.getByText('איך התזכורות עובדות').waitFor({ timeout: 3000 });
+  if (!(await page.getByText('גם של 3 ימים', { exact: false }).count())) throw new Error('help does not explain short reminders and email');
+  await settle(400);
+  await shot('view-reminders-help');
+  await tap('הבנתי');
+  await settle(400);
   await page.getByLabel('קרן פנסיה: רבעוני · שבוע לפני', { exact: true }).click();
   await settle(600);
   await shot('view-reminders-picker');

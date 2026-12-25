@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import AppModal from '@/components/AppModal';
-import { Button, Card, colors, ErrorText, Text, styles } from './ui';
+import { Button, Card, colors, ErrorText, SectionTitle, Text, styles } from './ui';
 import { KINDS } from '@/lib/accountKinds';
 import { setEmailReminders, setReportFrequencies, setReportLeadDays } from '@/lib/api';
 import { useDueReports } from '@/lib/dueReports';
@@ -98,6 +98,7 @@ export function ReportReminders() {
   const { refresh: refreshDue, leads: savedLeads } = useDueReports();
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<ReminderKey | null>(null);
+  const [help, setHelp] = useState(false);
   const [leads, setLeads] = useState<KindLeadDays>(savedLeads ?? {});
   const freqs: KindFrequencies = household.report_frequencies ?? {};
   // When the picker opened: the tap that opens it must not also land on an option under the finger.
@@ -158,6 +159,12 @@ export function ReportReminders() {
 
   return (
     <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <SectionTitle>הדוחות</SectionTitle>
+        <Pressable accessibilityRole="button" accessibilityLabel="הסבר על התזכורות" onPress={() => setHelp(true)} hitSlop={12} style={{ padding: 4, marginTop: 8 }}>
+          <Ionicons name="alert-circle-outline" size={22} color={colors.muted} />
+        </Pressable>
+      </View>
       <Card style={{ gap: 0, paddingVertical: 4 }}>
         {REMINDER_KEYS.map((k, i) => {
           const f = freqOf(k);
@@ -179,9 +186,6 @@ export function ReportReminders() {
             </Pressable>
           );
         })}
-        <Text style={[styles.muted, { fontSize: 12, paddingBottom: 10, paddingTop: 4 }]}>
-          "כל כמה זמן": מתי יוצא דוח חדש. "מתי להזכיר": כמה זמן לפני שהוא יוצא תופיע התראה בצהוב ומספר אדום על הטאב. תזכורת של שבוע או יותר מראש מגיעה גם במייל. משותף לכל משק הבית. הגדרה בעריכת חשבון מסוים גוברת על התדירות כאן.
-        </Text>
       </Card>
 
       <AppModal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
@@ -218,10 +222,34 @@ export function ReportReminders() {
           </Pressable>
         </Pressable>
       </AppModal>
+      <AppModal visible={help} transparent onRequestClose={() => setHelp(false)}>
+        <Pressable accessibilityLabel="סגירה" onPress={() => setHelp(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <Pressable onPress={() => {}} accessibilityRole="summary" style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 10, maxWidth: 440, width: '100%', alignSelf: 'center' }}>
+            <Text style={{ fontSize: 17, fontWeight: '800' }}>איך התזכורות עובדות</Text>
+            {HELP.map((line) => (
+              <View key={line} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                <Text style={{ color: colors.muted, lineHeight: 21 }}>•</Text>
+                <Text style={{ flex: 1, lineHeight: 21, fontSize: 14 }}>{line}</Text>
+              </View>
+            ))}
+            <View style={{ marginTop: 6 }}>
+              <Button title="הבנתי" onPress={() => setHelp(false)} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </AppModal>
       <ErrorText>{error}</ErrorText>
     </>
   );
 }
+
+const HELP = [
+  '"כל כמה זמן": מתי יוצא דוח חדש.',
+  '"מתי להזכיר": כמה זמן לפני שהדוח יוצא תופיע באפליקציה התראה בצהוב, ומספר אדום על הטאב.',
+  'במייל (אם הוא מופעל למעלה): ביום שהדוח זמין מגיע מייל, ואחר כך תזכורת פעם בשבוע עד שמעלים. זה קורה בכל תזכורת, גם של 3 ימים.',
+  'אם בחרתם להזכיר שבוע או יותר מראש, מגיע גם מייל מוקדם כשהזמן הזה מגיע.',
+  'ההגדרות כאן משותפות לכל משק הבית. תדירות שהוגדרה בעריכת חשבון מסוים גוברת על מה שכאן.',
+];
 
 function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
