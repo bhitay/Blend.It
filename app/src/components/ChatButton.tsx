@@ -1,13 +1,14 @@
 // The assistant's button (app/chat.tsx): a round button floating at the bottom right, just above
 // the tab bar, like the chat bubble on most sites and apps. Drawn by GlassTabBar, so it's on every
 // tab and nowhere else; screens leave room for it at the bottom (styles.screenContent).
+// The face on it is בלנדי, the assistant's mascot (components/BlendyBot.ts).
 
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
-import { colors } from './ui';
+import { Image, Pressable } from 'react-native';
+import { BLENDY_DARK, BLENDY_LIGHT } from './BlendyBot';
+import { isDark } from './ui';
 
-export const CHAT_BUTTON_SIZE = 52;
+export const CHAT_BUTTON_SIZE = 56;
 
 export default function ChatButton({ bottom }: { bottom: number }) {
   return (
@@ -26,7 +27,7 @@ export default function ChatButton({ bottom }: { bottom: number }) {
         borderRadius: CHAT_BUTTON_SIZE / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.primary,
+        overflow: 'hidden',
         shadowColor: '#000',
         shadowOpacity: 0.22,
         shadowRadius: 12,
@@ -35,7 +36,7 @@ export default function ChatButton({ bottom }: { bottom: number }) {
         transform: [{ scale: pressed ? 0.92 : 1 }],
       })}
     >
-      <Ionicons name="chatbubble-ellipses" size={24} color="#FFFFFF" />
+      <Image source={{ uri: isDark() ? BLENDY_DARK : BLENDY_LIGHT }} style={{ width: CHAT_BUTTON_SIZE, height: CHAT_BUTTON_SIZE }} accessibilityIgnoresInvertColors />
     </Pressable>
   );
 }
