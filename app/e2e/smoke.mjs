@@ -650,6 +650,13 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   });
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await settle(1200);
+  await page.evaluate(() => {
+    const vv = new EventTarget();
+    vv.height = window.innerHeight;
+    vv.offsetTop = 0;
+    window.__fakeVV = vv;
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+  });
   await page.getByLabel('עוזר', { exact: true }).locator('visible=true').last().click();
   await page.getByText('במה אפשר לעזור?').last().waitFor({ timeout: 5000 });
   await shot('view-chat-empty');
@@ -658,6 +665,19 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   const sent = asked.at(-1)?.messages;
   if (!sent || sent.length !== 1 || sent[0].role !== 'user' || sent[0].text !== 'איפה מעלים דוח ביטוח?') throw new Error(`sent: ${JSON.stringify(asked)}`);
   await shot('view-chat-answer');
+  // iPhone keyboard (web): the input sits right above it and the header stays on screen.
+  const kb = await page.evaluate(async () => {
+    const vv = window.__fakeVV;
+    vv.height = window.innerHeight - 300;
+    vv.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 400));
+    const input = document.querySelector('textarea[aria-label="שאלה לעוזר"], input[aria-label="שאלה לעוזר"]');
+    const r = input.getBoundingClientRect();
+    vv.height = window.innerHeight;
+    vv.dispatchEvent(new Event('resize'));
+    return { inputBottom: r.bottom, limit: window.innerHeight - 300, scrollY: window.scrollY };
+  });
+  if (kb.inputBottom > kb.limit || kb.inputBottom < kb.limit - 120 || kb.scrollY !== 0) throw new Error(`keyboard layout ${JSON.stringify(kb)}`);
   // Privacy mode hides the amount in the answer too (and shows it when amounts are shown).
   const hiding = (await page.getByLabel('הצגת סכומים', { exact: true }).locator('visible=true').count()) > 0;
   if (!hiding) await page.getByLabel('הסתרת סכומים', { exact: true }).locator('visible=true').last().click();

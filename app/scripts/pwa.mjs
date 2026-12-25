@@ -33,7 +33,7 @@ const head = `
 
 html = html
   .replace(/<html[^>]*>/, '<html lang="he" dir="rtl">')
-  .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />')
+  .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />')
   .replace('</head>', `${head}\n  </head>`);
 
 writeFileSync(file, html);

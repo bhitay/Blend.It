@@ -7,6 +7,7 @@ import { router, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardInset } from '@/lib/keyboardInset';
 import { PrivateText } from '@/components/PrivateText';
 import { colors, fonts, styles, Text } from '@/components/ui';
 import { askAssistant } from '@/lib/assistant';
@@ -21,6 +22,7 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
+  const keyboard = useKeyboardInset(); // web only: the input sits right above the keyboard
 
   async function send(text: string) {
     const question = text.trim();
@@ -47,7 +49,7 @@ export default function ChatScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
+    <SafeAreaView style={[styles.screen, keyboard ? { paddingBottom: keyboard } : null]} edges={keyboard ? [] : ['bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <ScrollView
           ref={scroll}

@@ -79,3 +79,12 @@ test('undo: 7 days, the exact word, Hebrew errors, an email without amounts', ()
   assert.ok(e.html.includes('a&lt;b&gt;') && !/₪/.test(e.text));
   assert.match(mergedEmail('inviter', 'הבית', 'x@example.com', '').text, /לבטל את המיזוג בתוך 7 ימים/);
 });
+
+import { coveredBottom } from '../src/lib/viewport';
+
+test('keyboard inset on the web: what the keyboard covers, not toolbars', () => {
+  assert.equal(coveredBottom(844, 844, 0), 0);
+  assert.equal(coveredBottom(844, 810, 0), 0, 'a toolbar is not a keyboard');
+  assert.equal(coveredBottom(844, 450, 0), 394);
+  assert.equal(coveredBottom(844, 450, 120), 274, 'Safari scrolled the page up');
+});
