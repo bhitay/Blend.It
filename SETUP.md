@@ -102,6 +102,7 @@ Vercel מפרסם את הענף `main` כאתר הקבוע. הקוד נמצא כ
    - [`supabase/migrations/0011_hardening.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0011_hardening.sql): תקרה יומית לכל האפליקציה על קריאות AI ומיילים לדוגמה, ובדיקה שרשומת העלאה מצביעה רק על חשבון של אותו משק בית.
    - [`supabase/migrations/0012_insurance.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0012_insurance.sql): ביטוחים: טבלת הפוליסות של המשפחה (בלי מספרי זהות ופוליסה), ויומן תזכורות החידוש במייל.
    - [`supabase/migrations/0013_cashflow_and_plans.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0013_cashflow_and_plans.sql): תזרים ותכניות לעתיד: הכנסות קבועות (משכורת, ביטוח לאומי, שכירות), חודש שהיה שונה או מהתלוש (רק נטו וברוטו), ותכניות לעתיד.
+   - [`supabase/migrations/0014_close_helper_functions.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0014_close_helper_functions.sql): אבטחה: שלוש פונקציות עזר שעוד היה אפשר לקרוא להן בלי להתחבר, נסגרות לגולשים לא מחוברים. גם פונקציות חדשות לא ייפתחו להם מעצמן.
 2. **סגירת הרשמה**, אחרי ששניכם רשומים: **Authentication ← Sign In / Providers**, מכבים את **Allow new users to sign up**, ולוחצים **Save**.
 3. **אימות דו-שלבי באפליקציה:** **תפריט (שלושת הפסים) ← הגדרות ← אבטחה ← אימות דו-שלבי ← הפעלה**. סורקים את הקוד באפליקציית אימות ומזינים את הקוד שמופיע. כל אחד מכם בנפרד.
 4. **אימות דו-שלבי בחשבונות:** GitHub, Supabase, Vercel, Anthropic והמייל.
