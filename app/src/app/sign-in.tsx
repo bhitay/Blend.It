@@ -4,17 +4,8 @@ import { Button, Card, colors, display, Field, ErrorText, Screen, styles, Text }
 import { isAvailable } from '@/lib/deviceAuth';
 import { offerPasskeyAutofill, signInWithPasskey } from '@/lib/passkeys';
 import { usePrivacy } from '@/lib/privacy';
+import { authError, PASSWORD_MIN, PASSWORD_RULE } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
-
-/** Hebrew for the errors a user can fix. */
-function authError(message: string): string {
-  if (message === 'Invalid login credentials') return 'אימייל או סיסמה שגויים';
-  if (/email not confirmed/i.test(message)) return 'האימייל עוד לא אומת. נרשמים שוב עם אותו אימייל כדי לקבל קוד חדש.';
-  if (/signups? not allowed|signup is disabled/i.test(message)) return 'ההרשמה סגורה כרגע.';
-  if (/rate limit|too many|security purposes/i.test(message)) return 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.';
-  if (/password/i.test(message) && /weak|short|least|characters/i.test(message)) return 'הסיסמה חלשה מדי. כדאי לפחות 10 תווים, עם אותיות ומספרים.';
-  return message || 'משהו השתבש. נסו שוב.';
-}
 
 /** Tells the admin about the new user (api/signup.ts). Best effort: the daily job catches misses. */
 function notifyAdmin() {
@@ -65,8 +56,8 @@ export default function SignIn() {
   async function submit() {
     setError(null);
     setInfo(null);
-    if (!email.trim() || password.length < 8) {
-      setError('צריך אימייל וסיסמה של 8 תווים לפחות');
+    if (!email.trim() || password.length < PASSWORD_MIN) {
+      setError(`צריך אימייל ו${PASSWORD_RULE}`);
       return;
     }
     setBusy(true);
@@ -152,6 +143,7 @@ export default function SignIn() {
           />
           <Field
             label="סיסמה"
+            hint={mode === 'up' ? `${PASSWORD_MIN} תווים לפחות` : undefined}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
