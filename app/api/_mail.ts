@@ -41,6 +41,8 @@ export function sameSecret(a: string, b: string): boolean {
 }
 
 export const env = (k: string) => process.env[k]?.trim() ?? '';
+/** Where new-user notices go: ADMIN_NOTIFY_MAIL (the name in Vercel), or ADMIN_NOTIFY_EMAIL. Empty → none sent. */
+export const adminNotifyEmail = () => env('ADMIN_NOTIFY_MAIL') || env('ADMIN_NOTIFY_EMAIL');
 export const useGmail = () => Boolean(env('GMAIL_USER') && env('GMAIL_APP_PASSWORD'));
 
 export function missingNames(): string[] {
