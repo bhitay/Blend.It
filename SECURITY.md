@@ -169,3 +169,13 @@ psql <db> -v ON_ERROR_STOP=1 -f supabase/tests/household_merge.sql
 - Before committing, it checks that every account, transaction, balance, policy and income in the backup is in B's household again. Otherwise nothing changes.
   - Mutation check: with the account restore removed, the undo fails and rolls back.
 - `finish_old_merges` (service role only, called by the daily job) deletes backups and B's old empty household after 7 days. App users can't call it (tested).
+
+### Personal member colors (0020)
+- `member_colors` holds the color each user picked for each family member. A user reads only their own rows (RLS `viewer_id = auth.uid()`), and there's no direct write access.
+- Writes go only through `set_member_color`. It saves the caller's own choice, and only for a member of the caller's household.
+- Tested in `supabase/tests/member_colors.sql` (local database, everything rolled back):
+  - Each of two members sees only their own picks.
+  - A direct insert is refused.
+  - Picking a color for someone outside the household, or in another household, is refused.
+  - `cross_household.sql` and `household_merge.sql` still pass.
+- `households.report_lead_days` is a plain JSON object of numbers, updatable by members like `report_frequencies`. The app and the daily job ignore any value that isn't a whole number from -1 to 365.

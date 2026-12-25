@@ -1,10 +1,6 @@
-import { ReportFrequencies } from '@/components/ReminderSettings';
-import { Screen } from '@/components/ui';
+import { Redirect } from 'expo-router';
 
-export default function FrequencySettings() {
-  return (
-    <Screen>
-      <ReportFrequencies />
-    </Screen>
-  );
+/** Moved into Settings → תזכורות (old links and emails still land there). */
+export default function Moved() {
+  return <Redirect href="/settings/reminders" />;
 }

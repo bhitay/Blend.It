@@ -13,7 +13,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export const MENU_ITEMS: { icon: IconName; label: string; href: Href }[] = [
   { icon: 'flag-outline', label: 'תכניות לעתיד', href: '/plans' },
   { icon: 'people-outline', label: 'בני משפחה', href: '/settings/household' },
-  { icon: 'notifications-outline', label: 'תזכורות', href: '/settings/notifications' },
+  { icon: 'notifications-outline', label: 'תזכורות', href: '/settings/reminders' },
   { icon: 'settings-outline', label: 'הגדרות', href: '/settings' },
 ];
 

@@ -6,7 +6,8 @@
 //   monthly   (bank, card)                 – 3 days after the month ends
 //   quarterly (pension, study fund, gemel…) – 45 days after the quarter ends
 //   yearly    (mortgage, loan)              – 60 days after the year ends
-// 'soon' starts 10 days before that, 'due' on the day itself.
+// 'soon' starts the household's "remind me before" days ahead (by default 3 days for monthly
+// reports, a week for quarterly, a month for yearly), 'due' on the day itself.
 
 import type { AccountKind } from './accountKinds';
 
@@ -42,15 +43,51 @@ export function builtInFrequency(kind: AccountKind): Frequency {
 /** Kinds that get report reminders at all (the ones the household can tune in Settings). */
 export const REMINDER_KINDS = Object.keys(DEFAULT) as AccountKind[];
 
+/**
+ * What a reminder is about: a kind of account, or 'policies' (re-importing the insurance list from
+ * הר הביטוח, on the ביטוחים tab).
+ */
+export type ReminderKey = AccountKind | 'policies';
+export const POLICIES = 'policies' as const;
+
 /** The household's per-kind setting (households.report_frequencies), else the built-in one. */
-export type KindFrequencies = Partial<Record<AccountKind, Frequency>>;
+export type KindFrequencies = Partial<Record<ReminderKey, Frequency>>;
 
 const VALID: Frequency[] = ['monthly', 'quarterly', 'yearly', 'none'];
 
-export function defaultFrequency(kind: AccountKind, household: KindFrequencies | null | undefined = null): Frequency {
+export function defaultFrequency(kind: ReminderKey, household: KindFrequencies | null | undefined = null): Frequency {
   const set = household?.[kind];
-  return set && VALID.includes(set) ? set : builtInFrequency(kind);
+  return set && VALID.includes(set) ? set : kind === POLICIES ? 'yearly' : builtInFrequency(kind);
 }
+
+// --- how early to remind -----------------------------------------------------------------
+
+/** Days before a report is out to start reminding (yellow card, red number, early email). */
+export type KindLeadDays = Partial<Record<ReminderKey, number>>;
+/** -1: no reminder at all. 0: on the day it's out. */
+export const NO_REMINDER = -1;
+export const LEAD_CHOICES = [0, 3, 7, 14, 30, 60, 90, NO_REMINDER] as const;
+
+export function leadLabel(days: number): string {
+  if (days === NO_REMINDER) return 'לא להזכיר';
+  if (days === 0) return 'באותו יום';
+  const named: Record<number, string> = { 7: 'שבוע', 14: 'שבועיים', 30: 'חודש', 60: 'חודשיים', 90: '3 חודשים' };
+  return `${named[days] ?? `${days} ימים`} לפני`;
+}
+
+/** Built-in: insurance two months ahead; otherwise by how often the report comes out. */
+export function builtInLead(kind: ReminderKey, frequency: Frequency): number {
+  if (kind === POLICIES) return 60;
+  return frequency === 'monthly' ? 3 : frequency === 'quarterly' ? 7 : 30;
+}
+
+export function leadDays(kind: ReminderKey, frequency: Frequency, household: KindLeadDays | null | undefined = null): number {
+  const set = household?.[kind];
+  return typeof set === 'number' && Number.isInteger(set) && set >= NO_REMINDER && set <= 365 ? set : builtInLead(kind, frequency);
+}
+
+/** Early emails go out only for a reminder a week or more ahead; shorter ones stay in the app. */
+export const EARLY_EMAIL_MIN_DAYS = 7;
 
 const GRACE_DAYS: Record<Exclude<Frequency, 'none'>, number> = { monthly: 3, quarterly: 45, yearly: 60 };
 export const SOON_DAYS = 10;
@@ -100,7 +137,6 @@ export function nextBilling(lastCovered: string, billingDay: number): { availabl
   }
   throw new Error('unreachable');
 }
-export const BILLING_SOON_DAYS = 3;
 
 export type DueStatus = 'due' | 'soon' | 'ok';
 
@@ -114,6 +150,8 @@ export type DueItem = {
   accountId: string;
   status: DueStatus;
   frequency: Frequency;
+  /** Reminding starts this many days before availableFrom. */
+  leadDays: number;
   label: string;
   availableFrom: string;
   lastPeriodEnd: string;
@@ -127,7 +165,13 @@ type ImportLike = { account_id: string | null; period_end: string | null; create
  * (the account's own setting, else the household's setting for its kind, else the built-in one),
  * most urgent first ('due', then 'soon', then 'ok'; earliest date first within each).
  */
-export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today: string, household: KindFrequencies | null = null): DueItem[] {
+export function reportsDue(
+  accounts: AccountLike[],
+  imports: ImportLike[],
+  today: string,
+  household: KindFrequencies | null = null,
+  leads: KindLeadDays | null = null,
+): DueItem[] {
   const last = new Map<string, string>();
   const uploaded = new Map<string, string>();
   for (const i of imports) {
@@ -143,26 +187,59 @@ export function reportsDue(accounts: AccountLike[], imports: ImportLike[], today
     .flatMap((a): DueItem[] => {
       const own = a.details?.report_frequency;
       const frequency = own && VALID.includes(own) ? own : defaultFrequency(a.kind, household);
+      const lead = leadDays(a.kind, frequency, leads);
+      if (lead === NO_REMINDER) return [];
       const billingDay = a.kind === 'credit_card' ? a.details?.billing_day : null;
       if (billingDay && frequency !== 'none') {
         const covered = [last.get(a.id)!, uploaded.get(a.id)!].sort().at(-1)!;
         const bill = nextBilling(covered, billingDay);
-        return [{ accountId: a.id, status: dueStatus(bill.availableFrom, today, BILLING_SOON_DAYS), frequency, label: bill.label, availableFrom: bill.availableFrom, lastPeriodEnd: last.get(a.id)! }];
+        return [{ accountId: a.id, status: dueStatus(bill.availableFrom, today, lead), frequency, leadDays: lead, label: bill.label, availableFrom: bill.availableFrom, lastPeriodEnd: last.get(a.id)! }];
       }
       const next = nextReport(last.get(a.id)!, frequency);
       if (!next) return [];
-      return [{ accountId: a.id, status: dueStatus(next.availableFrom, today), frequency, label: next.label, availableFrom: next.availableFrom, lastPeriodEnd: last.get(a.id)! }];
+      return [{ accountId: a.id, status: dueStatus(next.availableFrom, today, lead), frequency, leadDays: lead, label: next.label, availableFrom: next.availableFrom, lastPeriodEnd: last.get(a.id)! }];
     })
     .sort((x, y) => rank[x.status] - rank[y.status] || x.availableFrom.localeCompare(y.availableFrom));
 }
 
+// --- insurance: re-import from הר הביטוח ---------------------------------------------------
+
+type PolicyLike = { source?: string | null; created_at?: string | null; updated_at?: string | null };
+
+const addMonths = (s: string, n: number) => {
+  const d = parse(s);
+  const day = d.getUTCDate();
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(day, last))));
+};
+
+/**
+ * One item when it's time to refresh the insurance list: a year (by default) after the last import
+ * from הר הביטוח, or after the last change to any policy if none was imported. Nothing without policies.
+ */
+export function policiesDue(policies: PolicyLike[], today: string, household: KindFrequencies | null = null, leads: KindLeadDays | null = null): DueItem[] {
+  const dated = policies.filter((p) => p.created_at || p.updated_at);
+  if (!dated.length) return [];
+  const frequency = defaultFrequency(POLICIES, household);
+  if (frequency === 'none') return [];
+  const lead = leadDays(POLICIES, frequency, leads);
+  if (lead === NO_REMINDER) return [];
+  const imported = dated.filter((p) => p.source === 'har_habituach' && p.created_at).map((p) => p.created_at!.slice(0, 10));
+  const any = dated.map((p) => (p.updated_at ?? p.created_at)!.slice(0, 10));
+  const last = (imported.length ? imported : any).sort().at(-1)!;
+  const availableFrom = addMonths(last, frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : 12);
+  return [{ accountId: POLICIES, status: dueStatus(availableFrom, today, lead), frequency, leadDays: lead, label: 'עדכון הביטוחים מהר הביטוח', availableFrom, lastPeriodEnd: last }];
+}
+
 // --- tab badges -----------------------------------------------------------------------
 
-/** Bank and card reports are uploaded from the תזרים tab; everything else from הון. */
-export type BadgeTab = 'accounts' | 'cashflow';
-const CASHFLOW_KINDS: AccountKind[] = ['bank', 'credit_card'];
+/** Bank and card reports are uploaded from the תזרים tab, insurance on ביטוחים, everything else on הון. */
+export type BadgeTab = 'accounts' | 'cashflow' | 'insurance';
+const CASHFLOW_KINDS: ReminderKey[] = ['bank', 'credit_card'];
 
-export function tabOfKind(kind: AccountKind | undefined): BadgeTab {
+export function tabOfKind(kind: ReminderKey | undefined): BadgeTab {
+  if (kind === POLICIES) return 'insurance';
   return kind && CASHFLOW_KINDS.includes(kind) ? 'cashflow' : 'accounts';
 }
 
@@ -171,10 +248,10 @@ export function tabOfKind(kind: AccountKind | undefined): BadgeTab {
  * the home screen lists), counted on the tab where they're uploaded.
  */
 export function tabBadges(items: DueItem[], kindOf: (accountId: string) => AccountKind | undefined): Record<BadgeTab, number> {
-  const counts: Record<BadgeTab, number> = { accounts: 0, cashflow: 0 };
+  const counts: Record<BadgeTab, number> = { accounts: 0, cashflow: 0, insurance: 0 };
   for (const i of items) {
     if (i.status === 'ok') continue;
-    const kind = kindOf(i.accountId);
+    const kind = i.accountId === POLICIES ? POLICIES : kindOf(i.accountId);
     if (!kind) continue;
     counts[tabOfKind(kind)]++;
   }

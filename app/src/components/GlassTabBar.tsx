@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, I18nManager, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AddSheet from './AddSheet';
+import ChatButton from './ChatButton';
 import { colors, fonts, isDark } from './ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -34,6 +35,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
   // so the pill is anchored on the right and moves left.
   const rtl = Platform.OS === 'web' || I18nManager.isRTL;
   const PAD = 6;
+  const [barH, setBarH] = useState(64);
   const [tabW, setTabW] = useState(0);
   const [adding, setAdding] = useState(false);
   const slots = state.routes.length + 1;
@@ -58,7 +60,10 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom - 6, 10), alignItems: 'center' }}>
       <View
         accessibilityRole="tablist"
-        onLayout={(e) => setTabW((e.nativeEvent.layout.width - PAD * 2) / slots)}
+        onLayout={(e) => {
+          setTabW((e.nativeEvent.layout.width - PAD * 2) / slots);
+          setBarH(e.nativeEvent.layout.height);
+        }}
         style={{
           flexDirection: 'row',
           width: '100%',
@@ -151,6 +156,7 @@ export default function GlassTabBar({ state, descriptors, emitter, navigateToTab
           return index === PLUS_AFTER - 1 ? [tab, <PlusButton key="plus" onPress={() => setAdding(true)} />] : [tab];
         })}
       </View>
+      <ChatButton bottom={barH + 12} />
       <AddSheet open={adding} onClose={() => setAdding(false)} />
     </View>
   );

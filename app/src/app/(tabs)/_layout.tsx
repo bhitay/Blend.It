@@ -1,10 +1,8 @@
 import { Tabs } from 'expo-router';
-import ChatButton from '@/components/ChatButton';
 import GlassTabBar from '@/components/GlassTabBar';
 import HeaderMenu from '@/components/HeaderMenu';
 import { PrivacyToggle } from '@/components/PrivateText';
 import { colors, fonts } from '@/components/ui';
-import { View } from 'react-native';
 import { useDueReports } from '@/lib/dueReports';
 import { badgeLabel } from '@/lib/reportDue';
 
@@ -22,14 +20,10 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: fonts.display, fontWeight: '600', fontSize: 18, color: colors.text },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.bg },
-        // Right to left: "left" is drawn on the right (the menu), "right" on the left (the assistant, hide amounts).
+        // Right to left: "left" is drawn on the right (the menu), "right" on the left (hide amounts).
+        // The assistant is the round button above the tab bar (GlassTabBar).
         headerLeft: () => <HeaderMenu />,
-        headerRight: () => (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ChatButton />
-            <PrivacyToggle />
-          </View>
-        ),
+        headerRight: () => <PrivacyToggle />,
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'דף הבית', tabBarLabel: 'בית' }} />
@@ -49,7 +43,14 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: badgeLabel('תזרים', badges.cashflow),
         }}
       />
-      <Tabs.Screen name="insurance" options={{ title: 'ביטוחים' }} />
+      <Tabs.Screen
+        name="insurance"
+        options={{
+          title: 'ביטוחים',
+          tabBarBadge: badges.insurance > 0 ? badges.insurance : undefined,
+          tabBarAccessibilityLabel: badgeLabel('ביטוחים', badges.insurance),
+        }}
+      />
     </Tabs>
   );
 }

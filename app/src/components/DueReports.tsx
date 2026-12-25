@@ -8,7 +8,7 @@ import { Pressable, View } from 'react-native';
 import type { Account } from '@/lib/api';
 import { useDueReports } from '@/lib/dueReports';
 import { formatDate, todayISO } from '@/lib/format';
-import type { DueItem, DueStatus } from '@/lib/reportDue';
+import { POLICIES, type DueItem, type DueStatus } from '@/lib/reportDue';
 import { colors, Text, styles } from './ui';
 
 // Getters: read the palette when used, so they follow light / dark mode.
@@ -33,11 +33,14 @@ export function DueDot({ status, size = 9 }: { status: DueStatus; size?: number 
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: DUE_COLORS[status].dot }} />;
 }
 
-/** `compact`: one line that opens into the list (for screens where it shouldn't push content down). */
-export function DueReportsCard({ accounts, compact = false }: { accounts: Account[]; compact?: boolean }) {
+/**
+ * `compact`: one line that opens into the list (for screens where it shouldn't push content down).
+ * `policies`: also the reminder to refresh the insurance list from הר הביטוח.
+ */
+export function DueReportsCard({ accounts, compact = false, policies = false }: { accounts: Account[]; compact?: boolean; policies?: boolean }) {
   const { items } = useDueReports();
   const [open, setOpen] = useState(!compact);
-  const shown = items.filter((i) => i.status !== 'ok' && accounts.some((a) => a.id === i.accountId));
+  const shown = items.filter((i) => i.status !== 'ok' && ((policies && i.accountId === POLICIES) || accounts.some((a) => a.id === i.accountId)));
   if (shown.length === 0) return null;
   const due = shown.filter((i) => i.status === 'due').length;
   const urgent = due > 0;
@@ -65,13 +68,14 @@ export function DueReportsCard({ accounts, compact = false }: { accounts: Accoun
         {compact ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={urgent ? colors.negative : colors.warning} /> : null}
       </Pressable>
       {(open ? shown : []).map((i) => {
-        const a = accounts.find((x) => x.id === i.accountId)!;
+        const a = i.accountId === POLICIES ? { id: POLICIES, name: 'ביטוחים' } : accounts.find((x) => x.id === i.accountId)!;
+        const isPolicies = a.id === POLICIES;
         return (
           <View key={i.accountId} style={[styles.row, { gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.dangerBorder }]}>
             <DueDot status={i.status} />
             <Pressable
               style={{ flex: 1, gap: 2 }}
-              onPress={() => router.push({ pathname: '/account/[id]', params: { id: a.id } })}
+              onPress={() => (isPolicies ? router.push('/insurance') : router.push({ pathname: '/account/[id]', params: { id: a.id } }))}
               accessibilityRole="link"
             >
               <Text style={{ fontWeight: '600' }}>{a.name}</Text>
@@ -79,8 +83,8 @@ export function DueReportsCard({ accounts, compact = false }: { accounts: Accoun
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`העלאת דוח ל${a.name}`}
-              onPress={() => router.push({ pathname: '/upload', params: { accountId: a.id } })}
+              accessibilityLabel={isPolicies ? 'עדכון הביטוחים מהר הביטוח' : `העלאת דוח ל${a.name}`}
+              onPress={() => (isPolicies ? router.push('/insurance/import') : router.push({ pathname: '/upload', params: { accountId: a.id } }))}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -94,7 +98,7 @@ export function DueReportsCard({ accounts, compact = false }: { accounts: Accoun
               })}
             >
               <Ionicons name="cloud-upload-outline" size={16} color={colors.primary} />
-              <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>העלאה</Text>
+              <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>{isPolicies ? 'עדכון' : 'העלאה'}</Text>
             </Pressable>
           </View>
         );

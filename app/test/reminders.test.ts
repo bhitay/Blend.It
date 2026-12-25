@@ -8,6 +8,7 @@ const item = (accountId: string, label: string, status: DueItem['status'] = 'due
   label,
   status,
   frequency: 'quarterly',
+  leadDays: 3,
   availableFrom: '2026-11-14',
   lastPeriodEnd: '2026-06-30',
 });
@@ -64,4 +65,21 @@ test('each report comes with short steps and the company site when known', async
   const e = buildReminderEmail([{ accountName: 'מקס', label: 'דוח נובמבר', availableFrom: '2026-12-03', isNew: true, url: 'https://app/import?accountId=c', ...g }], 's');
   assert.ok(e.html.includes('איך מוציאים את הדוח') && e.html.includes('href="https://www.max.co.il"'));
   assert.ok(e.text.includes('1. נכנסים לאתר חברת האשראי'));
+});
+
+test('early email: once, only for a reminder a week or more ahead', () => {
+  const soon = { ...item('p', 'דוח רבעון 4/2026', 'soon'), leadDays: 60, availableFrom: '2027-02-14' };
+  const p = planReminder([soon], [], '2026-12-20');
+  assert.equal(p.send, true);
+  assert.deepEqual(p.items.map((i) => [i.item.accountId, i.early]), [['p', true]]);
+  // Logged as early: no second early email; the due email still comes on the day.
+  const log = [{ account_id: 'p', label: 'early:דוח רבעון 4/2026', last_sent_at: '2026-12-20T05:00:00Z' }];
+  assert.equal(planReminder([soon], log, '2026-12-27').send, false);
+  assert.equal(planReminder([{ ...soon, status: 'due' }], log, '2027-02-14').send, true);
+  // A 3-day reminder stays in the app.
+  assert.equal(planReminder([{ ...soon, leadDays: 3 }], [], '2027-02-12').send, false);
+  const mail = buildReminderEmail([{ accountName: 'פנסיה', label: 'דוח רבעון 4/2026', availableFrom: '2027-02-14', isNew: true, early: true, url: 'https://x/upload' }], 'https://x/settings');
+  assert.match(mail.subject, /בקרוב/);
+  assert.match(mail.text, /יהיה זמין ב-14\/02\/2027/);
+  assert.doesNotMatch(mail.text, /זמין מאז/);
 });

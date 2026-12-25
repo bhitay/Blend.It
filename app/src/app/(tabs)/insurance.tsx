@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
+import { DueReportsCard } from '@/components/DueReports';
 import { PolicyRow, renewalText, useInsuredName } from '@/components/Insurance';
 import { InsightList, type InsightItem } from '@/components/InsightList';
 import { PrivateText } from '@/components/PrivateText';
@@ -51,6 +52,7 @@ export default function InsuranceScreen() {
   return (
     <Screen>
       {error ? <ErrorText>{error}</ErrorText> : null}
+      <DueReportsCard accounts={[]} policies />
 
       {policies.length ? (
         <Card style={{ gap: 6 }}>

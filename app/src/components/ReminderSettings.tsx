@@ -1,18 +1,32 @@
-// Settings pages: email reminders for new reports (per member), and how often each kind of
-// account reports (per household).
+// Settings → תזכורות: email reminders (per member) at the top, then every kind of report with how
+// often it comes out and how early to remind (per household).
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { Button, Card, colors, ErrorText, Text, styles } from './ui';
-import { KINDS, type AccountKind } from '@/lib/accountKinds';
-import { fetchAccounts, setEmailReminders, setReportFrequencies } from '@/lib/api';
+import { KINDS } from '@/lib/accountKinds';
+import { setEmailReminders, setReportFrequencies, setReportLeadDays } from '@/lib/api';
 import { useDueReports } from '@/lib/dueReports';
 import { sendSampleReminder } from '@/lib/imports';
-import { builtInFrequency, FREQUENCY_LABELS, REMINDER_KINDS, type Frequency, type KindFrequencies } from '@/lib/reportDue';
+import {
+  builtInLead,
+  defaultFrequency,
+  FREQUENCY_LABELS,
+  LEAD_CHOICES,
+  leadDays,
+  leadLabel,
+  NO_REMINDER,
+  POLICIES,
+  REMINDER_KINDS,
+  type Frequency,
+  type KindFrequencies,
+  type KindLeadDays,
+  type ReminderKey,
+} from '@/lib/reportDue';
 import { useHousehold, useSession } from '@/lib/session';
 
-const CHOICES: (Frequency | 'default')[] = ['default', 'monthly', 'quarterly', 'yearly', 'none'];
+const FREQ_CHOICES: (Frequency | 'default')[] = ['default', 'monthly', 'quarterly', 'yearly', 'none'];
 
 export function EmailReminders() {
   const { household, members, userId, refreshHousehold } = useHousehold();
@@ -56,13 +70,13 @@ export function EmailReminders() {
       <View style={[styles.row, { justifyContent: 'flex-start', gap: 10 }]}>
         <Ionicons name={emailOn ? 'mail' : 'mail-outline'} size={22} color={colors.primary} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontWeight: '600' }}>מייל כשיש דוח חדש להעלאה</Text>
+          <Text style={{ fontWeight: '600' }}>לשלוח תזכורות במייל</Text>
           {session?.user.email ? <Text style={[styles.muted, { fontSize: 13 }]}>{session.user.email}</Text> : null}
         </View>
-        <Toggle label="מייל כשיש דוח חדש להעלאה" value={emailOn} onChange={toggleEmail} />
+        <Toggle label="לשלוח תזכורות במייל" value={emailOn} onChange={toggleEmail} />
       </View>
       <Text style={[styles.muted, { fontSize: 12 }]}>
-        מייל אחד ביום שהדוח זמין באתר של החברה, עם קישור להעלאה והוראות איך להוציא אותו, ותזכורת פעם בשבוע עד שמעלים. בלי סכומים במייל. ההגדרה אישית: כל אחד מבני הבית בוחר לעצמו.
+        מייל ביום שהדוח זמין באתר של החברה, עם קישור להעלאה והוראות איך להוציא אותו, ותזכורת פעם בשבוע עד שמעלים. בלי סכומים במייל. ההגדרה הזו אישית: כל אחד מבני הבית בוחר לעצמו.
       </Text>
       {emailOn ? <Button title={busy ? 'שולח…' : 'שליחת מייל לדוגמה'} variant="secondary" onPress={sendSample} disabled={busy} /> : null}
       {sample ? <Text style={{ fontSize: 13, color: colors.positive }}>{sample}</Text> : null}
@@ -71,13 +85,19 @@ export function EmailReminders() {
   );
 }
 
-export function ReportFrequencies() {
+const REMINDER_KEYS: ReminderKey[] = [...REMINDER_KINDS, POLICIES];
+const keyLabel = (k: ReminderKey) => (k === POLICIES ? 'ביטוחים (עדכון מהר הביטוח)' : KINDS[k].label);
+
+/**
+ * Every kind of report, each with how often it comes out and how early to remind (both shared by
+ * the household). Shown in full: this is its own page.
+ */
+export function ReportReminders() {
   const { household, refreshHousehold } = useHousehold();
-  const { refresh: refreshDue } = useDueReports();
+  const { refresh: refreshDue, leads: savedLeads } = useDueReports();
   const [error, setError] = useState<string | null>(null);
-  const [owned, setOwned] = useState<AccountKind[] | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [picking, setPicking] = useState<AccountKind | null>(null);
+  const [picking, setPicking] = useState<ReminderKey | null>(null);
+  const [leads, setLeads] = useState<KindLeadDays>(savedLeads ?? {});
   const freqs: KindFrequencies = household.report_frequencies ?? {};
   // When the picker opened: the tap that opens it must not also land on an option under the finger.
   const openedAt = useRef(0);
@@ -85,25 +105,22 @@ export function ReportFrequencies() {
   // Show what's saved now: another member may have changed it since this phone loaded the household.
   useEffect(() => {
     refreshHousehold().catch(() => {});
-  }, [refreshHousehold]);
+    refreshDue().catch(() => {});
+  }, [refreshHousehold, refreshDue]);
+  useEffect(() => setLeads(savedLeads ?? {}), [savedLeads]);
 
-  useEffect(() => {
-    fetchAccounts(household.id)
-      .then((list) => setOwned([...new Set(list.filter((a) => !a.archived).map((a) => a.kind))]))
-      .catch(() => setOwned([]));
-  }, [household.id]);
-  function openPicker(kind: AccountKind) {
+  function openPicker(k: ReminderKey) {
     openedAt.current = Date.now();
-    setPicking(kind);
+    setPicking(k);
   }
+  const tooSoon = () => Date.now() - openedAt.current < 400;
 
-  async function choose(kind: AccountKind, choice: Frequency | 'default') {
-    if (Date.now() - openedAt.current < 400) return;
-    setPicking(null);
+  async function chooseFrequency(k: ReminderKey, choice: Frequency | 'default') {
+    if (tooSoon()) return;
     setError(null);
     const next: KindFrequencies = { ...freqs };
-    if (choice === 'default') delete next[kind];
-    else next[kind] = choice;
+    if (choice === 'default') delete next[k];
+    else next[k] = choice;
     try {
       await setReportFrequencies(household.id, next);
       await refreshHousehold();
@@ -113,69 +130,111 @@ export function ReportFrequencies() {
     }
   }
 
-  const kinds = REMINDER_KINDS.filter((k) => showAll || !owned || owned.includes(k) || freqs[k]);
-  const hiddenCount = REMINDER_KINDS.length - kinds.length;
+  async function chooseLead(k: ReminderKey, choice: number | 'default') {
+    if (tooSoon()) return;
+    setError(null);
+    const before = leads;
+    const next: KindLeadDays = { ...leads };
+    if (choice === 'default') delete next[k];
+    else next[k] = choice;
+    setLeads(next);
+    try {
+      await setReportLeadDays(household.id, next);
+      await refreshDue();
+    } catch (e) {
+      setLeads(before);
+      setError((e as Error).message);
+    }
+  }
+
+  const freqOf = (k: ReminderKey) => defaultFrequency(k, freqs);
+  const leadOf = (k: ReminderKey) => leadDays(k, freqOf(k), leads);
+  const builtInFreq = (k: ReminderKey) => defaultFrequency(k, null);
 
   return (
     <>
-    <Card style={{ gap: 0, paddingVertical: 4 }}>
-      {owned === null ? <ActivityIndicator style={{ margin: 12 }} /> : null}
-      {kinds.map((k, i) => {
-        const set = freqs[k];
-        const value = set ? FREQUENCY_LABELS[set] : `${FREQUENCY_LABELS[builtInFrequency(k)]} (ברירת מחדל)`;
-        return (
-          <Pressable
-            key={k}
-            accessibilityRole="button"
-            accessibilityLabel={`${KINDS[k].label}: ${value}`}
-            onPress={() => openPicker(k)}
-            style={[styles.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}
-          >
-            <Text style={{ fontWeight: '600', flex: 1 }}>{KINDS[k].label}</Text>
-            <Text style={{ color: set ? colors.primary : colors.muted, fontWeight: set ? '700' : '400' }}>{value}</Text>
-            <Ionicons name="chevron-back" size={16} color={colors.muted} />
-          </Pressable>
-        );
-      })}
-      {hiddenCount > 0 ? (
-        <Pressable accessibilityRole="button" onPress={() => setShowAll(true)} style={{ paddingVertical: 10 }}>
-          <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>{`הצגת כל הסוגים (עוד ${hiddenCount})`}</Text>
-        </Pressable>
-      ) : null}
-      <Text style={[styles.muted, { fontSize: 12, paddingBottom: 10, paddingTop: 4 }]}>
-        קובע מתי מופיעה התראה (ומייל) שיש דוח חדש. משותף לכל משק הבית. הגדרה בעריכת חשבון מסוים גוברת על זו.
-      </Text>
-    </Card>
+      <Card style={{ gap: 0, paddingVertical: 4 }}>
+        {REMINDER_KEYS.map((k, i) => {
+          const f = freqOf(k);
+          const lead = leadOf(k);
+          const off = f === 'none' || lead === NO_REMINDER;
+          const custom = freqs[k] != null || leads[k] != null;
+          const value = off ? 'בלי תזכורת' : `${FREQUENCY_LABELS[f]} · ${leadLabel(lead)}`;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="button"
+              accessibilityLabel={`${keyLabel(k)}: ${value}`}
+              onPress={() => openPicker(k)}
+              style={[styles.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}
+            >
+              <Text style={{ fontWeight: '600', flex: 1 }}>{keyLabel(k)}</Text>
+              <Text style={{ color: custom ? colors.primary : colors.muted, fontWeight: custom ? '700' : '400', fontSize: 14 }}>{value}</Text>
+              <Ionicons name="chevron-back" size={16} color={colors.muted} />
+            </Pressable>
+          );
+        })}
+        <Text style={[styles.muted, { fontSize: 12, paddingBottom: 10, paddingTop: 4 }]}>
+          "כל כמה זמן": מתי יוצא דוח חדש. "מתי להזכיר": כמה זמן לפני שהוא יוצא תופיע התראה בצהוב ומספר אדום על הטאב. תזכורת של שבוע או יותר מראש מגיעה גם במייל. משותף לכל משק הבית. הגדרה בעריכת חשבון מסוים גוברת על התדירות כאן.
+        </Text>
+      </Card>
 
-    <Modal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
-      <Pressable accessibilityLabel="סגירה" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 6, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
-          {picking ? (
-            <>
-              <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 6 }}>{`כל כמה זמן דוח ${KINDS[picking].label}?`}</Text>
-              {CHOICES.map((c) => {
-                const selected = c === 'default' ? !freqs[picking] : freqs[picking] === c;
-                const label = c === 'default' ? `ברירת מחדל (${FREQUENCY_LABELS[builtInFrequency(picking)]})` : FREQUENCY_LABELS[c];
-                return (
-                  <Pressable
-                    key={c}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => choose(picking, c)}
-                    style={[styles.row, { paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selected ? colors.primarySoft : 'transparent' }]}
-                  >
-                    <Text style={{ flex: 1, fontWeight: selected ? '700' : '400', color: selected ? colors.primary : colors.text }}>{label}</Text>
-                    {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
-                  </Pressable>
-                );
-              })}
-            </>
-          ) : null}
+      <Modal visible={picking != null} transparent animationType="fade" onRequestClose={() => setPicking(null)}>
+        <Pressable accessibilityLabel="סגירה" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 4, maxWidth: 440, width: '100%', alignSelf: 'center', maxHeight: '90%' }}>
+            {picking ? (
+              <ScrollView contentContainerStyle={{ gap: 4 }}>
+                <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 4 }}>{keyLabel(picking)}</Text>
+                <Text style={[styles.muted, { fontSize: 13, fontWeight: '700', marginTop: 6 }]}>כל כמה זמן</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {FREQ_CHOICES.map((c) => {
+                    const selected = c === 'default' ? freqs[picking] == null : freqs[picking] === c;
+                    const label = c === 'default' ? `ברירת מחדל (${FREQUENCY_LABELS[builtInFreq(picking)]})` : FREQUENCY_LABELS[c];
+                    return <Chip key={c} label={label} selected={selected} onPress={() => chooseFrequency(picking, c)} />;
+                  })}
+                </View>
+                {freqOf(picking) !== 'none' ? (
+                  <>
+                    <Text style={[styles.muted, { fontSize: 13, fontWeight: '700', marginTop: 14 }]}>מתי להזכיר</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {(['default', ...LEAD_CHOICES] as const).map((c) => {
+                        const selected = c === 'default' ? leads[picking] == null : leads[picking] === c;
+                        const label = c === 'default' ? `ברירת מחדל (${leadLabel(builtInLead(picking, freqOf(picking)))})` : leadLabel(c);
+                        return <Chip key={String(c)} label={label} selected={selected} onPress={() => chooseLead(picking, c)} />;
+                      })}
+                    </View>
+                  </>
+                ) : null}
+                <View style={{ marginTop: 16 }}>
+                  <Button title="סיום" onPress={() => setPicking(null)} />
+                </View>
+              </ScrollView>
+            ) : null}
+          </Pressable>
         </Pressable>
-      </Pressable>
-    </Modal>
+      </Modal>
       <ErrorText>{error}</ErrorText>
     </>
+  );
+}
+
+function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={{
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: selected ? colors.primary : colors.border,
+        backgroundColor: selected ? colors.primarySoft : 'transparent',
+      }}
+    >
+      <Text style={{ fontSize: 14, fontWeight: selected ? '700' : '400', color: selected ? colors.primary : colors.text }}>{label}</Text>
+    </Pressable>
   );
 }
 

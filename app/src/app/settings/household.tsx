@@ -58,7 +58,6 @@ export default function HouseholdSettings() {
         <Text style={{ fontSize: 18, fontWeight: '700' }}>{household.name}</Text>
         {members.map((m) => {
           const removable = isOwner && m.user_id !== userId && m.role !== 'owner';
-          const canColor = isOwner || m.user_id === userId;
           const color = colorOf(members, m.user_id);
           return (
             <View key={m.user_id} style={{ gap: 8 }}>
@@ -66,7 +65,6 @@ export default function HouseholdSettings() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`צבע של ${m.display_name}`}
-                  disabled={!canColor}
                   onPress={() => setPicking(picking === m.user_id ? null : m.user_id)}
                   hitSlop={8}
                   style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: color, borderWidth: 3, borderColor: tint(color, 0.25) }}
@@ -134,7 +132,7 @@ export default function HouseholdSettings() {
             </View>
           );
         })}
-        <Text style={[styles.muted, { fontSize: 12 }]}>לחיצה על העיגול משנה צבע. החשבונות של כל אחד מסומנים בצבע שלו, ומשותפים בשילוב של כולם. צבע שכבר של מישהו אחר מסומן באות של השם שלו.</Text>
+        <Text style={[styles.muted, { fontSize: 12 }]}>לחיצה על העיגול משנה צבע. הצבעים אישיים: רק את/ה רואה את מה שבחרת, וכל אחד מבני הבית בוחר לעצמו. החשבונות של כל אחד מסומנים בצבע שלו, ומשותפים בשילוב של כולם. צבע שכבר של מישהו אחר מסומן באות של השם שלו.</Text>
         <ErrorText>{error}</ErrorText>
       </Card>
 

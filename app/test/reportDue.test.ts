@@ -61,7 +61,7 @@ test('accounts: only uploaded ones, latest upload wins, override frequency, most
     [
       ['bank', 'due', 'monthly'], // December's statement, available 03/01
       ['pen', 'soon', 'quarterly'], // Q4 available 14/02
-      ['pol', 'ok', 'yearly'], // 2026 report available 01/03/2027
+      ['pol', 'soon', 'yearly'], // 2026 report available 01/03/2027: yearly reminds a month ahead
     ],
   );
 });
@@ -93,4 +93,37 @@ test('credit card with a billing day: due on the first billing day after the las
   assert.deepEqual(reportsDue([card], imports, '2027-01-06').map((i) => [i.status, i.availableFrom, i.label]), [['ok', '2027-01-10', 'חיוב ינואר']]);
   assert.equal(reportsDue([card], imports, '2027-01-07')[0].status, 'soon');
   assert.equal(reportsDue([card], imports, '2027-01-10')[0].status, 'due');
+});
+
+test('remind-before days: built-in by frequency, household setting, on the day, never', async () => {
+  const { leadDays, leadLabel, policiesDue } = await import('../src/lib/reportDue');
+  assert.equal(leadDays('bank', 'monthly'), 3);
+  assert.equal(leadDays('pension', 'quarterly'), 7);
+  assert.equal(leadDays('mortgage', 'yearly'), 30);
+  assert.equal(leadDays('policies', 'yearly'), 60);
+  assert.equal(leadDays('pension', 'quarterly', { pension: 0 }), 0);
+  assert.equal(leadDays('pension', 'quarterly', { pension: 'x' as never }), 7);
+  assert.equal(leadLabel(60), 'חודשיים לפני');
+  assert.equal(leadLabel(0), 'באותו יום');
+  const pen = [{ id: 'p', kind: 'pension' as const }];
+  const imp = [{ account_id: 'p', period_end: '2026-09-30', created_at: '2026-11-10' }];
+  // Q4 is out on 14/02/2027. A week ahead: soon on 07/02 but not 06/02. On the day: nothing before.
+  assert.equal(reportsDue(pen, imp, '2027-02-07')[0].status, 'soon');
+  assert.equal(reportsDue(pen, imp, '2027-02-06')[0].status, 'ok');
+  assert.equal(reportsDue(pen, imp, '2027-02-13', null, { pension: 0 })[0].status, 'ok');
+  assert.equal(reportsDue(pen, imp, '2027-02-14', null, { pension: 0 })[0].status, 'due');
+  assert.deepEqual(reportsDue(pen, imp, '2027-03-01', null, { pension: -1 }), []);
+
+  // Insurance: a year after the last import from הר הביטוח, two months ahead.
+  const pol = [
+    { source: 'har_habituach', created_at: '2026-03-15T10:00:00Z', updated_at: '2026-06-01T10:00:00Z' },
+    { source: 'manual', created_at: '2026-08-01T10:00:00Z' },
+  ];
+  assert.equal(policiesDue(pol, '2027-01-13')[0].status, 'ok');
+  assert.deepEqual(policiesDue(pol, '2027-01-14').map((i) => [i.accountId, i.status, i.availableFrom]), [['policies', 'soon', '2027-03-15']]);
+  assert.equal(policiesDue(pol, '2027-03-15')[0].status, 'due');
+  assert.deepEqual(policiesDue(pol, '2027-03-15', { policies: 'none' }), []);
+  assert.deepEqual(policiesDue([], '2027-03-15'), []);
+  // Never imported: a year after the last change.
+  assert.equal(policiesDue([{ source: 'manual', created_at: '2026-01-01', updated_at: '2026-05-31' }], '2027-01-01')[0].availableFrom, '2027-05-31');
 });

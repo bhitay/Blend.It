@@ -318,12 +318,35 @@ await step('settings pages', async () => {
   await shot('view-menu');
   await tap('הגדרות');
   await settle();
-  for (const section of ['משק הבית', 'התראות במייל', 'תדירות דוחות', 'תצוגה']) {
+  for (const section of ['משק הבית', 'תצוגה']) {
     await tap(section);
     await settle(700);
     await page.goBack();
     await settle(500);
   }
+});
+await step('reminders page: email on top, every report in full, how often + how early', async () => {
+  await tap('תזכורות');
+  await settle(900);
+  await page.getByText('לשלוח תזכורות במייל').first().waitFor({ timeout: 4000 });
+  if (await page.getByText('הצגת כל הסוגים', { exact: false }).count()) throw new Error('still has a "show all" button');
+  // Every kind is listed (the fixture has no study fund or loan), and insurance too.
+  for (const name of ['קרן השתלמות', 'הלוואה', 'ביטוחים (עדכון מהר הביטוח)']) {
+    if (!(await page.getByText(name, { exact: true }).count())) throw new Error(`missing row: ${name}`);
+  }
+  if (!(await page.getByLabel('ביטוחים (עדכון מהר הביטוח): שנתי · חודשיים לפני', { exact: true }).count())) throw new Error('insurance default is not yearly, two months ahead');
+  await shot('view-reminders');
+  await page.getByLabel('קרן פנסיה: רבעוני · שבוע לפני', { exact: true }).click();
+  await settle(600);
+  await shot('view-reminders-picker');
+  await page.getByRole('radio', { name: 'באותו יום' }).click();
+  await settle(700);
+  if (JSON.stringify(household.report_lead_days) !== '{"pension":0}') throw new Error(`saved: ${JSON.stringify(household.report_lead_days)}`);
+  await tap('סיום');
+  await settle(600);
+  if (!(await page.getByLabel('קרן פנסיה: רבעוני · באותו יום', { exact: true }).count())) throw new Error('row did not update');
+  await page.goBack();
+  await settle(600);
 });
 await step('dark mode', async () => {
   await tap('תצוגה');
@@ -657,7 +680,7 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
     window.__fakeVV = vv;
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
   });
-  await page.getByLabel('עוזר', { exact: true }).locator('visible=true').last().click();
+  await page.getByLabel('עוזר AI', { exact: true }).locator('visible=true').last().click();
   await page.getByText('במה אפשר לעזור?').last().waitFor({ timeout: 5000 });
   await shot('view-chat-empty');
   await tap('איפה מעלים דוח ביטוח?');
@@ -709,6 +732,8 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
 });
 
 await step('tab badges: each due report counted on the tab where it is uploaded', async () => {
+  // The bank statement is out in 9 days: past the built-in 3 days, so remind 2 weeks ahead for this check.
+  household.report_lead_days = { bank: 14 };
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await settle(1200);
   const labels = await page.locator('[role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));

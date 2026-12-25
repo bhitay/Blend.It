@@ -108,6 +108,7 @@ Vercel מפרסם את הענף `main` כאתר הקבוע. הקוד נמצא כ
    - [`supabase/migrations/0017_merge_notices.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0017_merge_notices.sql): מיזוג משקי בית, שלב 2: המסכים והמיילים. כל מייל על מיזוג נשלח פעם אחת.
    - [`supabase/migrations/0018_merge_items.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0018_merge_items.sql): מיזוג משקי בית: רשימה מפורטת של מה שעובר (סוג ושם, בלי סכומים).
    - [`supabase/migrations/0019_merge_undo.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0019_merge_undo.sql): מיזוג משקי בית, שלב 3: ביטול בתוך 7 ימים, וניקוי הגיבויים אחרי 7 ימים (בעבודה היומית).
+   - [`supabase/migrations/0020_personal_colors_reminder_lead.sql`](https://github.com/bhitay/Blend.It/blob/main/supabase/migrations/0020_personal_colors_reminder_lead.sql): צבעים אישיים לבני המשפחה (כל אחד רואה את מה שהוא בחר), ו"מתי להזכיר" לכל סוג דוח.
 2. **הרשמה עם קוד אימות במייל** (פעם אחת, ב-Supabase):
    - **Authentication ← Sign In / Providers:** להדליק את **Allow new users to sign up**. ב-**Email** להדליק את **Confirm email**, לקבוע **Minimum password length** ל-8 ו-**Password Requirements** ל-No required characters, ו-**Email OTP Expiration** ל-600 (עשר דקות). ללחוץ **Save**.
    - **Authentication ← Emails ← Templates ← Confirm signup:** להחליף את הגוף בטקסט עם הקוד, למשל: `<p>קוד האימות שלך ל-BlendIt: <b>{{ .Token }}</b></p><p>הקוד תקף לעשר דקות. אם לא נרשמת, אפשר להתעלם מהמייל.</p>`. נושא: `קוד האימות שלך ל-BlendIt`.

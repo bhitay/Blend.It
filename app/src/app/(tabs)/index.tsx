@@ -61,7 +61,7 @@ export default function Home() {
         <JoinRequests />
         <MergeBanner />
         <UnlinkedMortgageBanner accounts={accounts} onRenamed={refresh} />
-        <DueReportsCard accounts={accounts} compact />
+        <DueReportsCard accounts={accounts} compact policies />
 
         {/* The one bold element: the family's net worth on a solid pine panel. */}
         <View style={{ backgroundColor: colors.hero, borderRadius: 22, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20, gap: 16 }}>
