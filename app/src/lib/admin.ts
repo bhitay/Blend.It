@@ -35,7 +35,8 @@ export type AdminUserRow = {
   id: string;
   email: string | null;
   created_at: string;
-  last_sign_in_at: string | null;
+  /** Latest of: sign-in, session refresh (the app open, 0022), file upload. */
+  last_active_at: string | null;
   /** Accounts in the user's household (not archived). */
   accounts: number;
   /** Files the user uploaded (statements and reports). */
@@ -47,8 +48,18 @@ export function summarizeUsers(
   users: { id: string; email?: string | null; created_at: string; last_sign_in_at?: string | null }[],
   members: { household_id: string; user_id: string }[],
   accounts: { household_id: string }[],
-  imports: { created_by: string | null }[],
+  imports: { created_by: string | null; created_at?: string | null }[],
+  activity: { user_id: string; last_active_at: string | null }[] = [],
 ): AdminUserRow[] {
+  // last_sign_in_at alone changes only on a fresh sign-in, not when a saved session is refreshed.
+  const latest = new Map<string, number>();
+  const bump = (id: string | null | undefined, at: string | null | undefined) => {
+    const t = at ? Date.parse(at) : NaN;
+    if (id && !Number.isNaN(t) && t > (latest.get(id) ?? -Infinity)) latest.set(id, t);
+  };
+  for (const u of users) bump(u.id, u.last_sign_in_at);
+  for (const a of activity) bump(a.user_id, a.last_active_at);
+  for (const i of imports) bump(i.created_by, i.created_at);
   const perHousehold = new Map<string, number>();
   for (const a of accounts) perHousehold.set(a.household_id, (perHousehold.get(a.household_id) ?? 0) + 1);
   const perUser = new Map<string, number>();
@@ -58,7 +69,7 @@ export function summarizeUsers(
       id: u.id,
       email: u.email ?? null,
       created_at: u.created_at,
-      last_sign_in_at: u.last_sign_in_at ?? null,
+      last_active_at: latest.has(u.id) ? new Date(latest.get(u.id)!).toISOString() : null,
       accounts: members.filter((m) => m.user_id === u.id).reduce((s, m) => s + (perHousehold.get(m.household_id) ?? 0), 0),
       files: perUser.get(u.id) ?? 0,
     }))

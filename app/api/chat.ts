@@ -56,7 +56,7 @@ How the app works:
 - Insights: monthly income / expense insights (savings rate, category jumps, recurring charges, bank fees) are in תזרים.
   The הון tab shows only the accounts. Savings insights (management fees, returns, study fund liquidity) are inside each account:
   open it from הון → "תובנות": what to improve (with the yearly cost of high fees), the report's own points ("מהדוח"), and one thing that's good. Insurance insights are in ביטוחים.
-- ניהול (in the ☰ menu) exists only for the app's admin: a list of users with sign-up and last sign-in dates and counts. Other users don't have it.
+- ניהול (in the ☰ menu) exists only for the app's admin: a list of users with sign-up and last activity dates and counts. Other users don't have it.
 - Credit cards are in תזרים, not in הון. Their balance is the month's charges, so it counts in neither the net worth nor התחייבויות
   (which holds only loans; mortgages are under נדל"ן ומשכנתאות).
 - A red number on a bottom tab = updates waiting there, now or within days: bank and card statements on תזרים, refreshing the insurance list from הר הביטוח on ביטוחים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.

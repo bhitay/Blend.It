@@ -137,8 +137,8 @@ await page.route('**/api/admin', (route) => {
   if (action === 'me') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: adminApi.isAdmin }) });
   if (!adminApi.isAdmin) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Admins only.' }) });
   return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ users: [
-    { id: 'u1', email: 'itay@test.invalid', created_at: '2026-01-05T10:00:00Z', last_sign_in_at: '2026-12-20T08:00:00Z', accounts: 7, files: 12 },
-    { id: 'u2', email: 'new@test.invalid', created_at: '2026-12-24T10:00:00Z', last_sign_in_at: null, accounts: 0, files: 0 },
+    { id: 'u1', email: 'itay@test.invalid', created_at: '2026-01-05T10:00:00Z', last_active_at: '2026-12-20T08:00:00Z', accounts: 7, files: 12 },
+    { id: 'u2', email: 'new@test.invalid', created_at: '2026-12-24T10:00:00Z', last_active_at: null, accounts: 0, files: 0 },
   ] }) });
 });
 await page.route('**/api/merge', (route) => {
@@ -1044,10 +1044,15 @@ await step('admin screen: "ניהול" only for the admin, counts only', async (
   await settle(1500);
   await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
   await settle(500);
+  await page.getByRole('menuitem', { name: 'ניהול' }).last().waitFor({ timeout: 5000 });
+  const order = await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent.trim()));
+  const at = (label) => order.findIndex((t) => t.includes(label));
+  if (at('ניהול') !== at('הגדרות') + 1) throw new Error(`"ניהול" not right under "הגדרות": ${order.join(', ')}`);
   await page.getByRole('menuitem', { name: 'ניהול' }).last().click();
   await page.getByText('itay@test.invalid').last().waitFor({ timeout: 5000 });
   await page.getByText('7 חשבונות').last().waitFor({ timeout: 3000 });
   await page.getByText('עוד לא נכנס').last().waitFor({ timeout: 3000 });
+  await page.getByText('פעילות אחרונה').last().waitFor({ timeout: 3000 });
   const text = await page.evaluate(() => document.body.innerText);
   if (/₪/.test(text.split('ניהול').slice(1).join(''))) throw new Error('an amount on the admin screen');
   if (!adminApi.calls.includes('users')) throw new Error('admin users not requested');
