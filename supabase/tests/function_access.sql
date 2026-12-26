@@ -50,5 +50,29 @@ do $$ begin
   end if;
 end $$;
 
+-- 5. The admin screen's activity times (0022): only the server's service role can read them.
+do $$ begin
+  if has_function_privilege('anon', 'public.admin_last_activity()', 'execute') then raise exception 'admin_last_activity callable by visitors'; end if;
+  if has_function_privilege('authenticated', 'public.admin_last_activity()', 'execute') then raise exception 'admin_last_activity callable by signed-in users'; end if;
+  if not has_function_privilege('service_role', 'public.admin_last_activity()', 'execute') then raise exception 'admin_last_activity not callable by the server'; end if;
+end $$;
+insert into auth.sessions (id, user_id, updated_at, refreshed_at)
+  values ('00000000-0000-4000-d000-0000000000f1', '00000000-0000-4000-a000-0000000000f1', now() - interval '3 days', (now() - interval '2 hours') at time zone 'UTC');
+insert into auth.refresh_tokens (user_id, session_id, updated_at)
+  values ('00000000-0000-4000-a000-0000000000f1', '00000000-0000-4000-d000-0000000000f1', now() - interval '5 days');
+do $$ begin
+  if (select last_active_at from public.admin_last_activity() where user_id = '00000000-0000-4000-a000-0000000000f1') < now() - interval '3 hours' then
+    raise exception 'admin_last_activity does not take the latest refresh';
+  end if;
+end $$;
+-- A signed-in user calling it directly is refused.
+set local role authenticated;
+do $$ begin
+  perform public.admin_last_activity();
+  raise exception 'a signed-in user could call admin_last_activity';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
 select 'function access: ok';
 rollback;

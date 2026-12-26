@@ -217,3 +217,18 @@ psql <db> -v ON_ERROR_STOP=1 -f supabase/tests/household_merge.sql
   - an unconfirmed email, or 2FA not passed, isn't the admin;
   - a look-alike address (`owner@example.com.evil`) isn't the admin.
 - **End to end:** the row is missing for a regular user, `/admin` shows "אין הרשאה", and the admin sees the list with no ₪.
+
+### Admin screen: last activity (1.71, migration 0022)
+- **The change:** "כניסה אחרונה" became "פעילות אחרונה". `auth.users.last_sign_in_at` changes only on a fresh sign-in, so a user who keeps a saved session looked inactive.
+- **What counts as activity:** the latest of sign-in, session refresh (`auth.sessions`, `auth.refresh_tokens`) and file upload.
+- **`public.admin_last_activity()`:**
+  - SECURITY DEFINER with `search_path = ''`;
+  - returns only `user_id` and one time per user;
+  - execute is revoked from public, anon and authenticated, and granted to `service_role` only.
+- **Without the migration:** the server falls back to sign-in and uploads.
+- **Tested** in `supabase/tests/function_access.sql`, on a local Postgres with all migrations:
+  - visitors and signed-in users have no execute right, and a signed-in user calling it gets `insufficient_privilege`;
+  - the service role can call it;
+  - it returns the latest refresh time.
+  - Mutation: granting it to authenticated makes the test fail.
+- **Unit test:** the newest of the three times wins.

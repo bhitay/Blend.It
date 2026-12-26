@@ -60,11 +60,26 @@ test('admin overview: counts only, per user, newest first', () => {
     ],
     [{ household_id: 'h1', user_id: 'a' }, { household_id: 'h1', user_id: 'b' }, { household_id: 'h2', user_id: 'c' }],
     [{ household_id: 'h1' }, { household_id: 'h1' }, { household_id: 'h2' }],
-    [{ created_by: 'a' }, { created_by: 'a' }, { created_by: null }],
+    [{ created_by: 'a', created_at: '2026-11-01' }, { created_by: 'a' }, { created_by: null }],
   );
   assert.deepEqual(rows.map((r) => r.id), ['b', 'a']);
-  assert.deepEqual(rows.find((r) => r.id === 'a'), { id: 'a', email: 'a@x', created_at: '2026-01-01', last_sign_in_at: '2026-12-01', accounts: 2, files: 2 });
+  assert.deepEqual(rows.find((r) => r.id === 'a'), { id: 'a', email: 'a@x', created_at: '2026-01-01', last_active_at: '2026-12-01T00:00:00.000Z', accounts: 2, files: 2 });
   assert.equal(rows.find((r) => r.id === 'b')!.files, 0);
   // Nothing but these fields leaves the server.
-  for (const r of rows) assert.deepEqual(Object.keys(r).sort(), ['accounts', 'created_at', 'email', 'files', 'id', 'last_sign_in_at']);
+  for (const r of rows) assert.deepEqual(Object.keys(r).sort(), ['accounts', 'created_at', 'email', 'files', 'id', 'last_active_at']);
+});
+
+test('admin overview: last activity is the latest of sign-in, session refresh and upload', () => {
+  // Signed in once on Nov 25; the app refreshed her session on Dec 24 (the bug Itay saw).
+  const [chali] = summarizeUsers(
+    [{ id: 'c', email: 'c@x', created_at: '2026-10-01', last_sign_in_at: '2026-11-25T08:00:00Z' }],
+    [], [], [{ created_by: 'c', created_at: '2026-12-10T09:00:00Z' }],
+    [{ user_id: 'c', last_active_at: '2026-12-24T19:30:00Z' }, { user_id: 'other', last_active_at: '2026-12-26T00:00:00Z' }],
+  );
+  assert.equal(chali.last_active_at, '2026-12-24T19:30:00.000Z');
+  // No session data (before migration 0022): falls back to sign-in and uploads.
+  const [old] = summarizeUsers([{ id: 'c', created_at: '2026-10-01', last_sign_in_at: '2026-11-25T08:00:00Z' }], [], [], [{ created_by: 'c', created_at: '2026-12-10T09:00:00Z' }]);
+  assert.equal(old.last_active_at, '2026-12-10T09:00:00.000Z');
+  const [never] = summarizeUsers([{ id: 'n', created_at: '2026-10-01' }], [], [], []);
+  assert.equal(never.last_active_at, null);
 });

@@ -1,7 +1,7 @@
 // Vercel server function: POST /api/admin — the admin screen's data (src/lib/admin.ts).
 //
 //   { action: 'me' }    → { admin: true | false }: whether to show "ניהול" in the menu.
-//   { action: 'users' } → every user: email, sign-up date, last sign-in, number of accounts and files.
+//   { action: 'users' } → every user: email, sign-up date, last activity, number of accounts and files.
 //                         Anyone but the admin gets 403, and nothing is read.
 //
 // The admin is the signed-in user whose verified email is ADMIN_NOTIFY_MAIL (Vercel settings),
@@ -39,14 +39,17 @@ export async function POST(request: Request): Promise<Response> {
         users.push(...data.users);
         if (data.users.length < 1000) break;
       }
-      const [members, accounts, imports] = await Promise.all([
+      const [members, accounts, imports, activity] = await Promise.all([
         db.from('household_members').select('household_id, user_id'),
         db.from('accounts').select('household_id').eq('archived', false),
-        db.from('imports').select('created_by'),
+        db.from('imports').select('created_by, created_at'),
+        // Session refresh times (migration 0022, service role only). Before the migration: skipped.
+        db.rpc('admin_last_activity'),
       ]);
       const err = members.error ?? accounts.error ?? imports.error;
       if (err) throw err;
-      return summarizeUsers(users, members.data ?? [], accounts.data ?? [], imports.data ?? []);
+      if (activity.error) console.warn('admin_last_activity unavailable', activity.error.message);
+      return summarizeUsers(users, members.data ?? [], accounts.data ?? [], imports.data ?? [], activity.error ? [] : activity.data ?? []);
     },
   }).catch((e: Error) => {
     console.error('admin overview failed', e.message);
