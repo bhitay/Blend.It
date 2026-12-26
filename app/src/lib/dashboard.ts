@@ -1,6 +1,6 @@
 // Numbers for the home screen charts. Pure functions (unit-tested).
 
-import { GROUPS, KINDS, type AccountGroup, type AccountKind } from './accountKinds';
+import { GROUPS, inNetWorth, KINDS, type AccountGroup, type AccountKind } from './accountKinds';
 
 type AccountLike = {
   id: string;
@@ -18,7 +18,7 @@ type SnapshotRow = { account_id: string; as_of: string; balance: number };
  * Chart colors for asset groups: the validated categorical order, assigned to groups in a
  * fixed order (never by size), so a group keeps its color whatever the family holds.
  */
-export const GROUP_CHART_COLORS: Record<Exclude<AccountGroup, 'debts'>, string> = {
+export const GROUP_CHART_COLORS: Record<Exclude<AccountGroup, 'debts' | 'cards'>, string> = {
   cash: '#257DE0',
   pension: '#F47230',
   study: '#00B894',
@@ -87,6 +87,7 @@ export function netWorthByMonth(accounts: AccountLike[], snapshots: SnapshotRow[
     let value = 0;
     let hasData = false;
     for (const a of accounts) {
+      if (!inNetWorth(a)) continue;
       const v = valueOn(a, byAccount.get(a.id), endDate);
       if (v == null) continue;
       hasData = true;
@@ -114,6 +115,7 @@ export function changesBetween(accounts: AccountLike[], snapshots: SnapshotRow[]
   const byAccount = groupSnapshots(snapshots);
   const out: AccountChange[] = [];
   for (const a of accounts) {
+    if (!inNetWorth(a)) continue;
     const list = byAccount.get(a.id);
     const now = valueOn(a, list, toDate);
     if (now == null) continue;
@@ -140,7 +142,7 @@ export function assetAllocation(accounts: AccountLike[], dark = false): Part[] {
   const assets = accounts.filter((a) => !a.is_liability && a.signed_balance > 0);
   const total = assets.reduce((s, a) => s + a.signed_balance, 0);
   if (total <= 0) return [];
-  return GROUPS.filter((g) => g.id !== 'debts')
+  return GROUPS.filter((g) => g.id !== 'debts' && g.id !== 'cards')
     .map((g) => {
       const value = assets.filter((a) => KINDS[a.kind].group === g.id).reduce((s, a) => s + a.signed_balance, 0);
       return { id: g.id, label: g.label, value, share: value / total, color: palette[g.id as keyof typeof palette] };

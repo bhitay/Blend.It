@@ -11,6 +11,7 @@ import JoinRequests from '@/components/JoinRequests';
 import { UnlinkedMortgageBanner } from '@/components/PropertyCards';
 import { Button, Card, colors, display, isDark, Loading, ErrorText, SectionTitle, styles, Text } from '@/components/ui';
 import { fetchHouseholdSnapshots, fetchRecentTransactions, type HouseholdSnapshot, type RecentTransaction } from '@/lib/api';
+import { inNetWorth } from '@/lib/accountKinds';
 import { assetAllocation, assetsByOwner, changesBetween, netWorthByMonth, recentActivity } from '@/lib/dashboard';
 import { formatMoney, formatShortDate, todayISO } from '@/lib/format';
 import { colorOf } from '@/lib/memberColors';
@@ -44,8 +45,10 @@ export default function Home() {
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
 
   const today = todayISO();
-  const assets = accounts.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
-  const debts = accounts.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
+  // Credit cards are cash flow, not net worth (inNetWorth).
+  const owned = accounts.filter(inNetWorth);
+  const assets = owned.filter((a) => !a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
+  const debts = owned.filter((a) => a.is_liability).reduce((s, a) => s + a.signed_balance, 0);
   const netWorth = assets + debts;
   const trend = netWorthByMonth(accounts, snapshots, today);
   const allocation = assetAllocation(accounts, isDark());

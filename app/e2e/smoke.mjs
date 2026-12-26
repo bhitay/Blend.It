@@ -362,6 +362,34 @@ await step('insights by subject: none on הון or תזרים, fund insights ins
     accounts[0].details = before;
   }
 });
+await step('a credit card is cash flow: not on הון, not in the home screen\'s התחייבויות', async () => {
+  accounts.push({ ...accounts[1], id: 'a-card', kind: 'credit_card', institution: 'max', name: 'מקס', is_liability: true, balance: 574, signed_balance: -574, details: null });
+  try {
+    await tap('תזרים');
+    await settle(700);
+    await tap('הון');
+    await settle(1200);
+    const onWealth = await page.evaluate(() =>
+      [...document.querySelectorAll('div')].some((d) => d.childElementCount === 0 && d.textContent === 'מקס' && !d.closest('[inert]')),
+    );
+    if (onWealth) throw new Error('credit card shown on הון');
+    // Home: debts are only the mortgage (500,000), the card's 574 isn't added.
+    await page.locator('[aria-label="הצגת סכומים"]:not([inert] *):visible').last().click();
+    await tap('בית');
+    await settle(1200);
+    const debts = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('div')].find((d) => d.childElementCount === 0 && d.textContent === 'התחייבויות' && !d.closest('[inert]'));
+      return label?.parentElement?.textContent ?? null;
+    });
+    await page.locator('[aria-label="הסתרת סכומים"]:not([inert] *):visible').last().click();
+    if (!debts || !debts.includes('500,000') || debts.includes('500,574')) throw new Error(`home התחייבויות: ${debts}`);
+    await tap('הון');
+    await settle(900);
+  } finally {
+    accounts.splice(accounts.findIndex((a) => a.id === 'a-card'), 1);
+  }
+});
+
 await step('account page + AI insights', async () => {
   await page.getByText('פנסיה הראל').locator('visible=true').last().click();
   await settle(1200);
