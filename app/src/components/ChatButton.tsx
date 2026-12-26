@@ -4,9 +4,9 @@
 // The face on it is בלנדי, the assistant's mascot (components/BlendyBot.ts).
 
 import { router } from 'expo-router';
-import { Image, Pressable } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { BLENDY_DARK, BLENDY_LIGHT } from './BlendyBot';
-import { isDark } from './ui';
+import { isDark, Text } from './ui';
 
 export const CHAT_BUTTON_SIZE = 56;
 
@@ -38,5 +38,15 @@ export default function ChatButton({ bottom }: { bottom: number }) {
     >
       <Image source={{ uri: isDark() ? BLENDY_DARK : BLENDY_LIGHT }} style={{ width: CHAT_BUTTON_SIZE, height: CHAT_BUTTON_SIZE }} accessibilityIgnoresInvertColors />
     </Pressable>
+  );
+}
+
+/** The chat screen's title: בלנדי on the right of "עוזר אישי - AI" (a flex row follows RTL). */
+export function ChatTitle() {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Image source={{ uri: isDark() ? BLENDY_DARK : BLENDY_LIGHT }} style={{ width: 28, height: 28 }} accessibilityIgnoresInvertColors />
+      <Text style={{ fontSize: 17, fontWeight: '700' }}>עוזר אישי - AI</Text>
+    </View>
   );
 }

@@ -11,6 +11,7 @@ import { SessionProvider, useSession } from '@/lib/session';
 import { ThemeProvider } from '@/lib/theme';
 import { isConfigured } from '@/lib/supabase';
 import NotConfigured from '@/components/NotConfigured';
+import { ChatTitle } from '@/components/ChatButton';
 
 // Hebrew UI: lay everything out right-to-left. Native builds also force this via the
 // expo-localization plugin (app.json); in Expo Go it applies from the second launch.
@@ -113,7 +114,7 @@ function RootNavigator() {
               <Stack.Screen name="plans/edit" options={{ title: 'תכנית', presentation: 'modal' }} />
               <Stack.Screen name="insurance/policy" options={{ title: 'ביטוח', presentation: 'modal' }} />
               <Stack.Screen name="insurance/import" options={{ title: 'ייבוא מהר הביטוח', presentation: 'modal' }} />
-              <Stack.Screen name="chat" options={{ title: 'עוזר', presentation: 'modal' }} />
+              <Stack.Screen name="chat" options={{ title: 'עוזר אישי - AI', headerTitle: () => <ChatTitle />, presentation: 'modal' }} />
             </Stack.Protected>
           </Stack>
         </LocaleProvider>
