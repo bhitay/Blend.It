@@ -129,6 +129,18 @@ const merge = {
       } },
   },
 };
+// The admin endpoint: the server decides; by default this user is not the admin.
+const adminApi = { isAdmin: false, calls: [] };
+await page.route('**/api/admin', (route) => {
+  const { action } = route.request().postDataJSON();
+  adminApi.calls.push(action);
+  if (action === 'me') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: adminApi.isAdmin }) });
+  if (!adminApi.isAdmin) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Admins only.' }) });
+  return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ users: [
+    { id: 'u1', email: 'itay@test.invalid', created_at: '2026-01-05T10:00:00Z', last_sign_in_at: '2026-12-20T08:00:00Z', accounts: 7, files: 12 },
+    { id: 'u2', email: 'new@test.invalid', created_at: '2026-12-24T10:00:00Z', last_sign_in_at: null, accounts: 0, files: 0 },
+  ] }) });
+});
 await page.route('**/api/merge', (route) => {
   merge.notices.push(route.request().postDataJSON());
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sent: 1 }) });
@@ -1013,6 +1025,34 @@ await step('sign-up: a code from the email, then a household of their own; the a
   if (!nameInputs.length || nameInputs.some(([type, ac, lp]) => type === 'password' || /password/.test(ac) || lp !== 'true'))
     throw new Error(`onboarding inputs look like passwords: ${JSON.stringify(nameInputs)}`);
   await ctx.close();
+});
+
+await step('admin screen: "ניהול" only for the admin, counts only', async () => {
+  await page.goto(BASE, { waitUntil: 'load' });
+  await settle(1500);
+  await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
+  await settle(500);
+  if (await page.getByRole('menuitem', { name: 'ניהול' }).count()) throw new Error('"ניהול" shown to a regular user');
+  await page.getByLabel('סגירת התפריט').last().click({ position: { x: 20, y: 600 } });
+  await settle(300);
+  // A regular user who opens the address directly: the server says no.
+  await page.goto(`${BASE}/admin`, { waitUntil: 'load' });
+  await page.getByText('אין הרשאה.').last().waitFor({ timeout: 6000 });
+  // The admin.
+  adminApi.isAdmin = true;
+  await page.goto(BASE, { waitUntil: 'load' });
+  await settle(1500);
+  await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
+  await settle(500);
+  await page.getByRole('menuitem', { name: 'ניהול' }).last().click();
+  await page.getByText('itay@test.invalid').last().waitFor({ timeout: 5000 });
+  await page.getByText('7 חשבונות').last().waitFor({ timeout: 3000 });
+  await page.getByText('עוד לא נכנס').last().waitFor({ timeout: 3000 });
+  const text = await page.evaluate(() => document.body.innerText);
+  if (/₪/.test(text.split('ניהול').slice(1).join(''))) throw new Error('an amount on the admin screen');
+  if (!adminApi.calls.includes('users')) throw new Error('admin users not requested');
+  await shot('view-admin');
+  adminApi.isAdmin = false;
 });
 
 await step('popups close cleanly, also with Reduce Motion on (a stuck backdrop froze the app)', async () => {

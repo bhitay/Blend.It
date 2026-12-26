@@ -3,10 +3,11 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import AppModal from '@/components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { amIAdmin } from '@/lib/api';
 import { colors, fonts, isDark, Text } from './ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -18,8 +19,21 @@ export const MENU_ITEMS: { icon: IconName; label: string; href: Href }[] = [
   { icon: 'settings-outline', label: 'הגדרות', href: '/settings' },
 ];
 
+/** Only for the admin: the server says who that is (api/admin.ts); for everyone else the row isn't there. */
+const ADMIN_ITEM: (typeof MENU_ITEMS)[number] = { icon: 'shield-outline', label: 'ניהול', href: '/admin' };
+
 export default function HeaderMenu() {
   const [open, setOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  // Asked once per sign-in (cached in amIAdmin), not on every render.
+  useEffect(() => {
+    let alive = true;
+    amIAdmin().then((a) => alive && setIsAdmin(a));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const items = isAdmin ? [...MENU_ITEMS, ADMIN_ITEM] : MENU_ITEMS;
   const insets = useSafeAreaInsets();
   const go = (href: Href) => {
     setOpen(false);
@@ -60,7 +74,7 @@ export default function HeaderMenu() {
               shadowOffset: { width: 0, height: 8 },
             }}
           >
-            {MENU_ITEMS.map((item, i) => (
+            {items.map((item, i) => (
               <Pressable
                 key={item.label}
                 accessibilityRole="menuitem"

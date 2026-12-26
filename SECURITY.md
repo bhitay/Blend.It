@@ -199,3 +199,21 @@ psql <db> -v ON_ERROR_STOP=1 -f supabase/tests/household_merge.sql
     - With `finish_old_merges` granted to signed-in users, it fails on that function.
   - `cross_household.sql`, `household_merge.sql` and `member_colors.sql` still pass.
   - 0021 is safe to run twice.
+
+### Admin screen (1.70)
+- **Where:** "ניהול" in the ☰ menu. It lists every user's email, sign-up date and last sign-in, plus how many accounts their household has and how many files they uploaded. It shows no amounts, account names, file names or anything from inside the files.
+- **Who is the admin is decided on the server only** (`api/admin.ts`, logic in `src/lib/admin.ts`):
+  - the caller's token is verified with Supabase (`getUser`);
+  - their email must match `ADMIN_NOTIFY_MAIL`, case-insensitive, and be confirmed;
+  - if they turned on two-step verification, the token must be `aal2`.
+- **Anyone else:** `users` returns 403, and the service-role read never runs. The app only asks the server whether to show the row (`me`). Opening `/admin` directly shows "אין הרשאה".
+- **The read:**
+  - service role, ids and dates only: `listUsers`, `household_members(household_id, user_id)`, `accounts(household_id)`, `imports(created_by)`;
+  - the response has exactly six fields per user (tested).
+- **No migration.** If `ADMIN_NOTIFY_MAIL` isn't set, nobody is the admin.
+- **Tested** in `test/admin.test.ts`:
+  - a regular user (like the debug user) gets `admin: false` and 403 on `users`, and the overview is never loaded;
+  - no token or a bad token gets 401;
+  - an unconfirmed email, or 2FA not passed, isn't the admin;
+  - a look-alike address (`owner@example.com.evil`) isn't the admin.
+- **End to end:** the row is missing for a regular user, `/admin` shows "אין הרשאה", and the admin sees the list with no ₪.

@@ -8,6 +8,7 @@ import type { Frequency, KindFrequencies, KindLeadDays } from './reportDue';
 import type { Policy, PolicyInput } from './insurance';
 import type { IncomeInput, IncomeMonth, RecurringIncome } from './cashflow';
 import type { Plan, PlanInput } from './plans';
+import type { AdminUserRow } from './admin';
 
 export type Household = {
   id: string;
@@ -709,4 +710,36 @@ export function notifyMerge(mergeId: string, event: 'requested' | 'merged' | 'un
       body: JSON.stringify({ merge_id: mergeId, event }),
     }).catch(() => {});
   });
+}
+
+/** The admin screen (api/admin.ts). The server decides who the admin is; anyone else gets 403. */
+async function adminRequest<T>(action: 'me' | 'users'): Promise<T> {
+  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('צריך להתחבר מחדש.');
+  const res = await fetchWithTimeout(`${base}/api/admin`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ action }),
+  });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(res.status === 403 ? 'אין הרשאה.' : body.error ?? 'לא הצלחנו לטעון.');
+  return body;
+}
+
+// Asked once per sign-in: whether to show "ניהול" in the menu.
+let adminCheck: { userId: string; result: Promise<boolean> } | null = null;
+export async function amIAdmin(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id ?? '';
+  if (!userId) return false;
+  if (adminCheck?.userId !== userId) {
+    adminCheck = { userId, result: adminRequest<{ admin: boolean }>('me').then((r) => r.admin === true, () => false) };
+  }
+  return adminCheck.result;
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
+  return (await adminRequest<{ users: AdminUserRow[] }>('users')).users;
 }
