@@ -179,3 +179,23 @@ psql <db> -v ON_ERROR_STOP=1 -f supabase/tests/household_merge.sql
   - Picking a color for someone outside the household, or in another household, is refused.
   - `cross_household.sql` and `household_merge.sql` still pass.
 - `households.report_lead_days` is a plain JSON object of numbers, updatable by members like `report_frequencies`. The app and the daily job ignore any value that isn't a whole number from -1 to 365.
+
+### Function access review (0021)
+- Supabase's security advisor showed two warnings, and a list of SECURITY DEFINER functions that signed-in users can call.
+- `touch_updated_at` (the updated_at trigger) had no fixed `search_path`. 0021 sets it to empty: it only calls `now()`, a built-in, so nothing changes.
+- **Signed-in users can call 20 SECURITY DEFINER functions.** Each one was reviewed. Each is either called by the app, or used inside the row-level rules.
+  - The rules run as the user, so `is_household_member`, `is_household_owner` and `mfa_satisfied` need the grant. Revoking it would break every table.
+  - Each function checks `auth.uid()`, and membership or ownership, before doing anything.
+  - Nothing was revoked, because none is unused.
+  - The internal helpers and the daily job's functions (`merge_summary`, `merge_invite_for`, `finish_old_merges`, `claim_merge_notice`, …) were already closed to app users.
+- **Leaked password protection** (checking new passwords against known leaks) is a setting in Supabase Auth, not code. The app signs in with a password, so it applies. It's available on the Pro plan and up. Left for the owner to decide; nothing was changed in the dashboard.
+- **Tested** in `supabase/tests/function_access.sql`, on a local database from all migrations, with everything rolled back:
+  - Every function in `public` has a fixed `search_path`.
+  - Visitors can't call any SECURITY DEFINER function.
+  - Signed-in users can call exactly the 20 listed functions.
+  - The trigger still updates `updated_at`.
+  - Mutation checks:
+    - With the `search_path` reset, the test fails on `touch_updated_at`.
+    - With `finish_old_merges` granted to signed-in users, it fails on that function.
+  - `cross_household.sql`, `household_merge.sql` and `member_colors.sql` still pass.
+  - 0021 is safe to run twice.
