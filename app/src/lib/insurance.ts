@@ -302,7 +302,7 @@ export function planImport(parsed: ParsedPolicy[], people: Record<string, Insure
 
 // --- insights ------------------------------------------------------------------------
 
-export type PolicyInsight = { tone: 'warn' | 'info' | 'good'; title: string; detail: string; policyIds: string[] };
+export type PolicyInsight = { tone: 'warn' | 'info' | 'good'; title: string; points: string[]; action?: string; policyIds: string[] };
 
 /** Types that are worth having once per person: a second one is often a double payment. */
 const ONCE_PER_PERSON: InsuranceType[] = ['health', 'ltc', 'critical_illness', 'disability', 'accident', 'travel'];
@@ -329,7 +329,8 @@ export function policyInsights(
     out.push({
       tone: 'warn',
       title: `ייתכן כפל ב${typeLabel(list[0].type)}`,
-      detail: `ל${opts.nameOf(list[0])} יש ${typeLabel(list[0].type)} ב-${[...new Set(list.map((p) => shortInsurer(p.insurer)))].join(' וב-')}. בדרך כלל מספיקה פוליסה אחת, ואפשר לחסוך את השנייה. כדאי לבדוק מול סוכן או החברה מה כל אחת מכסה.`,
+      points: [`${opts.nameOf(list[0])}: ב-${[...new Set(list.map((p) => shortInsurer(p.insurer)))].join(' וב-')}`, 'לרוב מספיקה פוליסה אחת'],
+      action: 'לבדוק מה כל אחת מכסה, ולבטל את הכפולה',
       policyIds: list.map((p) => p.id),
     });
   }
@@ -341,7 +342,8 @@ export function policyInsights(
     out.push({
       tone: 'warn',
       title: `הפרמיה ב${typeLabel(p.type)} עלתה ב-${pct}%`,
-      detail: `${shortInsurer(p.insurer)}, של ${opts.nameOf(p)}. אפשר לבקש הצעה מחברה אחרת או לנהל משא ומתן על המחיר.`,
+      points: [`${shortInsurer(p.insurer)}, של ${opts.nameOf(p)}`],
+      action: 'לבקש הצעה מחברה אחרת, או הנחה',
       policyIds: [p.id],
     });
   }
@@ -352,7 +354,8 @@ export function policyInsights(
     out.push({
       tone: 'info',
       title: `${typeLabel(p.type)} מתחדש ${d === 0 ? 'היום' : d === 1 ? 'מחר' : `בעוד ${d} ימים`}`,
-      detail: `${shortInsurer(p.insurer)}. זה הזמן להשוות מחירים לפני שהפוליסה מתחדשת לבד.`,
+      points: [shortInsurer(p.insurer)],
+      action: 'להשוות מחירים לפני שהיא מתחדשת לבד',
       policyIds: [p.id],
     });
   }
@@ -360,7 +363,8 @@ export function policyInsights(
     out.push({
       tone: 'info',
       title: 'לא נמצא ביטוח חיים למשכנתא',
-      detail: 'יש משכנתא, והבנק בדרך כלל דורש ביטוח חיים ומבנה. אם הוא קיים, אפשר להוסיף אותו כאן. אם הוא דרך הבנק, כדאי להשוות מחיר: מותר לבטח בכל חברה.',
+      points: ['הבנק דורש ביטוח חיים ומבנה', 'מותר לבטח בכל חברה, לא רק דרך הבנק'],
+      action: 'אם קיים: להוסיף אותו. אם דרך הבנק: להשוות מחיר',
       policyIds: [],
     });
   }

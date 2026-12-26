@@ -3,7 +3,11 @@
 import { isIncomeCategory } from './categories';
 import type { CategorizedTransaction, MonthlyCategoryTotal } from './imports';
 
-export type Insight = { level: 'good' | 'warn' | 'info'; title: string; body: string };
+/**
+ * One insight, written short: a title with the key number, up to 2 tight points, and one next step.
+ * `accountId` (savings insights) lets the screen open that account.
+ */
+export type Insight = { level: 'good' | 'warn' | 'info'; title: string; points: string[]; action?: string | null; accountId?: string };
 
 export type MonthSummary = {
   month: string;
@@ -18,6 +22,7 @@ export type MonthSummary = {
 };
 
 export type AccountForInsights = {
+  id?: string;
   name: string;
   kind: string;
   details: {
@@ -92,14 +97,12 @@ export function summarizeMonth(totals: MonthlyCategoryTotal[], month: string): M
 
 const fmt = (n: number) => `₪${round(n).toLocaleString('he-IL')}`;
 
-export function buildInsights(input: {
-  month: string;
-  totals: MonthlyCategoryTotal[];
-  transactions: CategorizedTransaction[];
-  accounts: AccountForInsights[];
-  today: string;
-}): Insight[] {
-  const { month, totals, transactions, accounts, today } = input;
+/**
+ * Cash-flow insights for one month (the תזרים tab): only about money in and out.
+ * Savings / pension / study-fund insights are in savingsInsights (the הון tab).
+ */
+export function buildInsights(input: { month: string; totals: MonthlyCategoryTotal[]; transactions: CategorizedTransaction[] }): Insight[] {
+  const { month, totals, transactions } = input;
   const out: Insight[] = [];
   const cur = summarizeMonth(totals, month);
   const prev = previousMonths(month, 3).map((m) => summarizeMonth(totals, m));
@@ -107,13 +110,13 @@ export function buildInsights(input: {
 
   // 1. Savings rate
   if (cur.income > 0) {
-    const rate = cur.savingsRate ?? 0;
+    const pct = Math.round((cur.savingsRate ?? 0) * 100);
     if (cur.net < 0)
-      out.push({ level: 'warn', title: 'יצא יותר ממה שנכנס', body: `ההוצאות עברו את ההכנסות ב-${fmt(-cur.net)} החודש.` });
-    else if (rate < 0.1)
-      out.push({ level: 'warn', title: `נחסכו רק ${Math.round(rate * 100)}% מההכנסה`, body: 'יעד מקובל הוא לפחות 10%–20%. כדאי לבדוק את ההוצאות המשתנות הגדולות למטה.' });
-    else if (rate >= 0.2)
-      out.push({ level: 'good', title: `נחסכו ${Math.round(rate * 100)}% מההכנסה`, body: `נשארו ${fmt(cur.net)} החודש. כדאי לוודא שהם עוברים לחיסכון או להשקעה ולא נשארים בעו"ש.` });
+      out.push({ level: 'warn', title: `יצא יותר ממה שנכנס: ${fmt(-cur.net)}`, points: [], action: 'לבדוק את ההוצאות המשתנות הגדולות' });
+    else if (pct < 10)
+      out.push({ level: 'warn', title: `נחסכו רק ${pct}% מההכנסה`, points: ['היעד המקובל: 10%–20%'], action: 'לבדוק את ההוצאות המשתנות הגדולות' });
+    else if (pct >= 20)
+      out.push({ level: 'good', title: `נחסכו ${pct}% מההכנסה`, points: [`נשארו ${fmt(cur.net)}`], action: 'להעביר לחיסכון או להשקעה, לא להשאיר בעו"ש' });
   }
 
   // 2. Category spikes vs the 3-month average
@@ -124,7 +127,7 @@ export function buildInsights(input: {
         out.push({
           level: 'warn',
           title: `${c.category}: עלייה של ${Math.round((c.amount / avg - 1) * 100)}%`,
-          body: `${fmt(c.amount)} החודש לעומת ממוצע של ${fmt(avg)} בחודשים הקודמים.`,
+          points: [`${fmt(c.amount)} החודש, ממוצע ${fmt(avg)}`],
         });
       }
     }
@@ -148,44 +151,42 @@ export function buildInsights(input: {
     .sort((a, b) => b.amounts[0] - a.amounts[0]);
   if (recurring.length) {
     const monthly = recurring.reduce((s, r) => s + r.amounts[0], 0);
+    const shown = recurring.slice(0, 4).map((r) => `${r.name} ${fmt(r.amounts[0])}`);
     out.push({
       level: 'info',
-      title: `${recurring.length} חיובים חוזרים, ${fmt(monthly)} בחודש`,
-      body: `${recurring.slice(0, 8).map((r) => `${r.name} (${fmt(r.amounts[0])})`).join(', ')}. שווה לעבור ולבטל מה שלא בשימוש.`,
+      title: `${recurring.length} חיובים חוזרים: ${fmt(monthly)} בחודש`,
+      points: [shown.join(' · ') + (recurring.length > 4 ? ` ועוד ${recurring.length - 4}` : '')],
+      action: 'לבטל מה שלא בשימוש',
     });
   }
 
   // 4. Bank fees
   const fees = cur.categories.find((c) => c.category === 'עמלות בנק');
   if (fees && fees.amount > 0) {
-    out.push({
-      level: 'warn',
-      title: `עמלות בנק: ${fmt(fees.amount)} החודש`,
-      body: `כ-${fmt(fees.amount * 12)} בשנה. אפשר לבקש מהבנק מסלול עמלות או הנחה, ולבדוק אם חלק מהפעולות אפשר לעשות בדיגיטל.`,
-    });
+    out.push({ level: 'warn', title: `עמלות בנק: ${fmt(fees.amount)} החודש`, points: [`כ-${fmt(fees.amount * 12)} בשנה`], action: 'לבקש מהבנק מסלול עמלות או הנחה' });
   }
 
-  // 5. Management fees and study-fund liquidity (positive notes only on the account page)
-  for (const a of accounts) out.push(...accountInsights(a, today).filter((i) => i.level !== 'good' && a.details));
-
-  // 6. Uncategorized
+  // 5. Uncategorized
   if (cur.uncategorized > 0) {
-    out.push({
-      level: 'info',
-      title: `${cur.uncategorized} תנועות לא מסווגות`,
-      body: 'הסיווג רץ אוטומטית אחרי כל ייבוא. אפשר גם לסווג ידנית מדף החשבון, והאפליקציה תזכור.',
-    });
+    out.push({ level: 'info', title: `${cur.uncategorized} תנועות לא מסווגות`, points: ['אפשר לסווג ידנית בדף החשבון, והאפליקציה תזכור'] });
   }
   return out;
 }
 
+/** What to improve across the family's savings (the הון tab): fees, negative returns, liquidity. Strengths stay on each account's page. */
+export function savingsInsights(accounts: AccountForInsights[], today: string): Insight[] {
+  return accounts.filter((a) => a.details).flatMap((a) => accountInsights(a, today).filter((i) => i.level !== 'good').map((i) => ({ ...i, accountId: a.id })));
+}
+
 /** Typical ranges in Israel (2025–2026) that are reachable when negotiating with the fund. */
-const FEE_TARGETS: Record<string, { balance: number; deposit: number | null; label: string }> = {
-  pension: { balance: 0.22, deposit: 1.5, label: 'בקרנות פנסיה אפשר בדרך כלל להגיע לכ-0.1%–0.22% מהצבירה ועד 1%–1.5% מההפקדה' },
-  study_fund: { balance: 0.6, deposit: null, label: 'בקרנות השתלמות אפשר לרוב להשיג פחות מ-0.6% מהצבירה, בלי דמי ניהול מהפקדה' },
-  provident: { balance: 0.6, deposit: null, label: 'בקופות גמל אפשר לרוב להשיג פחות מ-0.6% מהצבירה' },
-  insurance: { balance: 1.05, deposit: 4, label: 'בביטוחי מנהלים ישנים דמי הניהול גבוהים לרוב; כדאי לבדוק מול פוליסה או קרן חדשה' },
+const FEE_TARGETS: Record<string, { balance: number; deposit: number | null; note: string }> = {
+  pension: { balance: 0.22, deposit: 1.5, note: 'מקובל להשיג: עד 0.22% מהצבירה ו-1.5% מההפקדה' },
+  study_fund: { balance: 0.6, deposit: null, note: 'מקובל להשיג: פחות מ-0.6% מהצבירה' },
+  provident: { balance: 0.6, deposit: null, note: 'מקובל להשיג: פחות מ-0.6% מהצבירה' },
+  insurance: { balance: 1.05, deposit: 4, note: 'בפוליסות ישנות דמי הניהול לרוב גבוהים' },
 };
+
+const ddmmyyyy = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Recommendations for a single savings account, from the figures of its latest report. */
 export function accountInsights(a: AccountForInsights, today: string): Insight[] {
@@ -194,48 +195,43 @@ export function accountInsights(a: AccountForInsights, today: string): Insight[]
   const target = FEE_TARGETS[a.kind];
   if (!target) return out;
   if (!d) {
-    out.push({
-      level: 'info',
-      title: 'אין עדיין נתונים מדוח',
-      body: 'העלו את הדוח הרבעוני או השנתי (PDF) של החשבון הזה, ונציג תשואה, דמי ניהול והמלצות.',
-    });
+    out.push({ level: 'info', title: 'אין עדיין נתונים מדוח', points: ['עם דוח: תשואה, דמי ניהול והמלצות'], action: 'להעלות דוח רבעוני או שנתי (PDF)' });
     return out;
   }
   const fb = d.fee_balance_pct ?? null;
   const fd = d.fee_deposit_pct ?? null;
+  const mine = [fb != null ? `${fb}% מהצבירה` : null, fd != null && target.deposit != null ? `${fd}% מההפקדה` : null].filter(Boolean).join(', ');
   const highBalance = fb != null && fb > target.balance;
   const highDeposit = fd != null && target.deposit != null && fd > target.deposit;
   if (highBalance || highDeposit) {
     out.push({
       level: 'warn',
       title: `דמי ניהול גבוהים: ${a.name}`,
-      body:
-        `${fb ?? '—'}% מהצבירה` +
-        (target.deposit != null ? ` ו-${fd ?? '—'}% מההפקדה` : '') +
-        `. ${target.label}. כדאי להתקשר לחברה ולבקש הורדה, או להשוות מול חברות אחרות.`,
+      points: [`אצלכם: ${mine}`, target.note],
+      action: a.kind === 'insurance' ? 'להשוות מול פוליסה או קרן חדשה' : 'להתקשר לחברה ולבקש הורדה',
     });
   } else if (fb != null && d.fund_avg_fee_balance_pct != null && fb > d.fund_avg_fee_balance_pct) {
     out.push({
       level: 'warn',
-      title: `משלמים יותר מהממוצע בקופה: ${a.name}`,
-      body: `דמי הניהול שלך ${fb}% מהצבירה, והממוצע בקופה הוא ${d.fund_avg_fee_balance_pct}% (לפי הדוח). כדאי לבקש מהחברה הורדה, לפחות לממוצע.`,
+      title: `מעל הממוצע בקופה: ${a.name}`,
+      points: [`אצלכם ${fb}%, הממוצע ${d.fund_avg_fee_balance_pct}% (מהצבירה)`],
+      action: 'לבקש הורדה, לפחות לממוצע',
     });
   } else if (fb != null) {
-    out.push({ level: 'good', title: 'דמי ניהול סבירים', body: `${fb}% מהצבירה${fd != null && target.deposit != null ? ` ו-${fd}% מההפקדה` : ''}. ${target.label}.` });
+    out.push({ level: 'good', title: 'דמי ניהול סבירים', points: [mine] });
   }
   if (d.return_12m_pct != null && d.return_12m_pct < 0) {
     out.push({
       level: 'info',
-      title: `תשואה שלילית ב-12 החודשים האחרונים (${d.return_12m_pct}%)`,
-      body: 'בחיסכון לטווח ארוך זה קורה בתקופות ירידה בשווקים. כדאי לבדוק שמסלול ההשקעה מתאים לגיל ולטווח, ולא לעבור מסלול רק בגלל תקופה אחת.',
+      title: `תשואה שלילית ב-12 חודשים: ${d.return_12m_pct}%${a.id ? ` (${a.name})` : ''}`,
+      points: ['קורה בירידות בשוק'],
+      action: 'לוודא שהמסלול מתאים לגיל, לא לעבור בגלל תקופה אחת',
     });
   }
   if (a.kind === 'study_fund' && d.liquidity_date) {
     const months = monthsBetween(today, d.liquidity_date);
-    if (months <= 0)
-      out.push({ level: 'info', title: `${a.name} נזילה`, body: 'אפשר למשוך את הכסף בפטור ממס, או להמשיך לחסוך בה. היא נשארת פטורה ממס על הרווחים כל עוד לא מושכים.' });
-    else if (months <= 6)
-      out.push({ level: 'info', title: `${a.name} תהיה נזילה בעוד ${months} חודשים`, body: `מועד הנזילות: ${d.liquidity_date.split('-').reverse().join('/')}.` });
+    if (months <= 0) out.push({ level: 'info', title: `${a.name} נזילה`, points: ['אפשר למשוך בפטור ממס, או להמשיך לחסוך (הרווחים נשארים פטורים)'] });
+    else if (months <= 6) out.push({ level: 'info', title: `${a.name} נזילה בעוד ${months} חודשים`, points: [`ב-${ddmmyyyy(d.liquidity_date)}`] });
   }
   return out;
 }

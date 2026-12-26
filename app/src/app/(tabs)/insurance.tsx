@@ -27,7 +27,7 @@ export default function InsuranceScreen() {
 
   const today = todayISO();
   const insights: InsightItem[] = (policies ?? []).length
-    ? policyInsights(policies!, { today, hasMortgage, nameOf }).map((i) => ({ level: i.tone, title: i.title, points: [i.detail] }))
+    ? policyInsights(policies!, { today, hasMortgage, nameOf }).map((i) => ({ level: i.tone, title: i.title, points: i.points, action: i.action }))
     : [];
 
   if (!policies) return error ? <ErrorText>{error}</ErrorText> : <Loading />;

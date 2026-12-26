@@ -305,7 +305,7 @@ await step('home', async () => {
   await shot('view-home');
 });
 const openMenu = async (item) => {
-  await page.locator('[aria-label="תפריט"]:visible').last().click();
+  await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
   await settle(400);
   await tap(item);
   await settle(800);
@@ -314,6 +314,38 @@ await step('accounts', async () => {
   await tap('הון');
   await settle();
   await page.getByText('פנסיה הראל').locator('visible=true').last().waitFor();
+});
+await step('insights by subject: fund fees on הון, not on תזרים', async () => {
+  const before = accounts[0].details;
+  accounts[0].details = { ...before, fee_balance_pct: 0.4 };
+  try {
+    await tap('תזרים');
+    await settle(900);
+    await tap('הון');
+    await settle(1200);
+    await page.getByText('לשיפור בחסכונות', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
+    const card = page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last();
+    await card.waitFor({ timeout: 3000 });
+    await shot('view-savings-insights');
+    await tap('תזרים');
+    await settle(1200);
+    // Inactive tabs stay mounted but inert: only the active screen counts.
+    const leaked = await page.evaluate(() =>
+      [...document.querySelectorAll('div')]
+        .filter((d) => d.childElementCount === 0 && /דמי ניהול|נזילה/.test(d.textContent ?? '') && !d.closest('[inert]'))
+        .map((d) => d.textContent),
+    );
+    if (leaked.length) throw new Error(`fund insights still on תזרים: ${leaked.join(' / ').slice(0, 200)} (${page.url()})`);
+    await tap('הון');
+    await settle(900);
+    await page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last().click();
+    await settle(1000);
+    if (!page.url().includes('/account/a-pension')) throw new Error(`the card did not open the account (${page.url()})`);
+    await page.goBack();
+    await settle(800);
+  } finally {
+    accounts[0].details = before;
+  }
 });
 await step('account page + AI insights', async () => {
   await page.getByText('פנסיה הראל').locator('visible=true').last().click();
@@ -331,7 +363,7 @@ await step('account page + AI insights', async () => {
   await settle();
 });
 await step('settings pages', async () => {
-  await page.locator('[aria-label="תפריט"]:visible').last().click();
+  await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
   await settle(400);
   await shot('view-menu');
   await tap('הגדרות');
@@ -924,7 +956,7 @@ await step('popups close cleanly, also with Reduce Motion on (a stuck backdrop f
   await settle(1500);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (let i = 0; i < 3; i++) {
-    await page.locator('[aria-label="תפריט"]:visible').last().click();
+    await page.locator('[aria-label="תפריט"]:not([inert] *):visible').last().click();
     await settle(300);
     await page.getByLabel('סגירת התפריט').last().click({ position: { x: 20, y: 600 } });
     await settle(300);

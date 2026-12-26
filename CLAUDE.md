@@ -1,5 +1,10 @@
 # BlendIt: notes for Claude
 
+## Pull requests (Itay's rule)
+- **Open a PR only when all the work for it is done.** Don't push more commits to a PR once it has been reported.
+  If more requests come in, finish them all, then open one PR and report it.
+- One branch serves every PR. While a PR is open, commit new work locally and push it after the merge.
+
 ## Every new feature or screen
 - **Keep the in-app assistant in sync.** Update its help text in `app/api/chat.ts` (the `How the app works` part of `SYSTEM`): where the feature is, and its steps.
 - If it has a screen the assistant should be able to open, add the screen to `SCREENS` in `app/src/lib/chat.ts`.

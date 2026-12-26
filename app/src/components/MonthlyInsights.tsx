@@ -3,8 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Card, Chips, colors, ErrorText, SectionTitle, Text, styles } from '@/components/ui';
-import { InsightCounts, InsightList, toPoints, type InsightItem } from '@/components/InsightList';
-import { fetchAccounts, type Account } from '@/lib/api';
+import { InsightCounts, InsightList, type InsightItem } from '@/components/InsightList';
 import { formatMoney } from '@/lib/format';
 import { fetchMonthlyTotals, fetchTransactionsSince, type CategorizedTransaction, type MonthlyCategoryTotal } from '@/lib/imports';
 import { buildInsights, previousMonths, summarizeMonth, type Insight } from '@/lib/insights';
@@ -30,21 +29,15 @@ export function MonthlyInsights() {
   const { household } = useHousehold();
   const [totals, setTotals] = useState<MonthlyCategoryTotal[] | null>(null);
   const [txns, setTxns] = useState<CategorizedTransaction[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
   const [month, setMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const from = previousMonths(currentMonth(), 8).at(-1)!;
-      const [t, x, a] = await Promise.all([
-        fetchMonthlyTotals(household.id, from),
-        fetchTransactionsSince(household.id, from),
-        fetchAccounts(household.id),
-      ]);
+      const [t, x] = await Promise.all([fetchMonthlyTotals(household.id, from), fetchTransactionsSince(household.id, from)]);
       setTotals(t);
       setTxns(x);
-      setAccounts(a);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -70,18 +63,12 @@ export function MonthlyInsights() {
   const insights: Insight[] = useMemo(
     () =>
       totals && selected
-        ? buildInsights({
-            month: selected,
-            totals,
-            transactions: txns,
-            accounts: accounts.map((a) => ({ name: a.name, kind: a.kind, details: a.details })),
-            today: new Date().toISOString().slice(0, 10),
-          })
+        ? buildInsights({ month: selected, totals, transactions: txns })
         : [],
-    [totals, txns, accounts, selected],
+    [totals, txns, selected],
   );
 
-  const items: InsightItem[] = insights.map((i) => ({ level: i.level, title: i.title, points: toPoints(i.body) }));
+  const items: InsightItem[] = insights;
 
   if (!totals) return error ? <ErrorText>{error}</ErrorText> : <ActivityIndicator color={colors.primary} />;
 

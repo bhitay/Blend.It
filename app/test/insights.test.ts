@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountInsights, buildInsights, previousMonths, summarizeMonth } from '../src/lib/insights';
+import { accountInsights, buildInsights, previousMonths, savingsInsights, summarizeMonth } from '../src/lib/insights';
 import type { CategorizedTransaction, MonthlyCategoryTotal } from '../src/lib/imports';
 
 const row = (month: string, category: string, net: number, is_fixed = false, transactions = 1): MonthlyCategoryTotal => ({
@@ -44,29 +44,57 @@ test('insights: overspending, spike, recurring charges, bank fees, pension fees,
     tx('2026-11-05', 'נטפליקס', -54.9), tx('2026-10-05', 'נטפליקס', -54.9), tx('2026-09-05', 'נטפליקס', -54.9),
     tx('2026-11-07', 'שופרסל', -900), tx('2026-10-07', 'שופרסל', -400), tx('2026-09-07', 'שופרסל', -650), // varies: not "recurring"
   ];
-  const ins = buildInsights({
-    month: '2026-11-01', totals, transactions, today: '2026-11-16',
-    accounts: [
-      { name: 'פנסיה – איתי', kind: 'pension', details: { fee_balance_pct: 0.4, fee_deposit_pct: 2 } },
-      { name: 'פנסיה – נועה', kind: 'pension', details: { fee_balance_pct: 0.1, fee_deposit_pct: 1 } },
-      { name: 'השתלמות – איתי', kind: 'study_fund', details: { fee_balance_pct: 0.7, liquidity_date: '2027-03-01' } },
-    ],
-  });
+  const ins = buildInsights({ month: '2026-11-01', totals, transactions });
   const titles = ins.map((i) => i.title).join(' | ');
   assert.match(titles, /יצא יותר ממה שנכנס/);
   assert.match(titles, /מסעדות ובתי קפה: עלייה של 150%/);
   assert.match(titles, /1 חיובים חוזרים/);
-  assert.doesNotMatch(ins.find((i) => i.title.includes('חוזרים'))!.body, /שופרסל/);
+  assert.doesNotMatch(ins.find((i) => i.title.includes('חוזרים'))!.points.join(' '), /שופרסל/);
   assert.match(titles, /עמלות בנק/);
+  // Cash flow only: nothing about pension / study fund fees here.
+  assert.doesNotMatch(titles, /דמי ניהול|נזילה|תשואה/);
+});
+
+test('insights are short: a title, at most 2 points, each point short', () => {
+  const totals = [row('2026-11-01', 'משכורת', 10000), row('2026-11-01', 'מזון וסופר', -9500), row('2026-11-01', 'עמלות בנק', -45)];
+  const all = [
+    ...buildInsights({ month: '2026-11-01', totals, transactions: [] }),
+    ...accountInsights({ name: 'פנסיה', kind: 'pension', details: { fee_balance_pct: 0.4, fee_deposit_pct: 2, return_12m_pct: -2 } }, '2026-11-16'),
+    ...accountInsights({ name: 'השתלמות', kind: 'study_fund', details: { fee_balance_pct: 0.3, liquidity_date: '2026-10-01' } }, '2026-11-16'),
+  ];
+  assert.ok(all.length >= 5);
+  for (const i of all) {
+    assert.ok(i.points.length <= 2, i.title);
+    for (const p of [...i.points, i.action ?? '']) assert.ok(p.split(/\s+/).length <= 12, `too long: ${p}`);
+  }
+});
+
+test('only known fee figures are shown (no "—%")', () => {
+  const [i] = accountInsights({ name: 'פנסיה', kind: 'pension', details: { fee_balance_pct: 0.4 } }, '2026-11-16');
+  assert.deepEqual(i.points[0], 'אצלכם: 0.4% מהצבירה');
+});
+
+test('savings insights (הון tab): what to improve, per account, no strengths', () => {
+  const ins = savingsInsights(
+    [
+      { id: 'a', name: 'פנסיה – איתי', kind: 'pension', details: { fee_balance_pct: 0.4, fee_deposit_pct: 2 } },
+      { id: 'b', name: 'פנסיה – נועה', kind: 'pension', details: { fee_balance_pct: 0.1, fee_deposit_pct: 1 } },
+      { id: 'c', name: 'השתלמות – איתי', kind: 'study_fund', details: { fee_balance_pct: 0.7, liquidity_date: '2027-03-01' } },
+      { id: 'd', name: 'פנסיה ישנה', kind: 'pension', details: null },
+    ],
+    '2026-11-16',
+  );
+  const titles = ins.map((i) => i.title).join(' | ');
   assert.match(titles, /דמי ניהול גבוהים: פנסיה – איתי/);
-  assert.doesNotMatch(titles, /פנסיה – נועה/);
+  assert.doesNotMatch(titles, /פנסיה – נועה|פנסיה ישנה/);
   assert.match(titles, /דמי ניהול גבוהים: השתלמות – איתי/);
-  assert.match(titles, /תהיה נזילה בעוד 4 חודשים/);
+  assert.match(titles, /נזילה בעוד 4 חודשים/);
+  assert.deepEqual([...new Set(ins.map((i) => i.accountId))], ['a', 'c']);
 });
 
 test('insights: good savings month, no spike without history', () => {
   const ins = buildInsights({
-    month: '2026-11-01', today: '2026-11-16', transactions: [], accounts: [],
+    month: '2026-11-01', transactions: [],
     totals: [row('2026-11-01', 'משכורת', 20000), row('2026-11-01', 'מזון וסופר', -4000)],
   });
   assert.equal(ins.length, 1);
@@ -84,18 +112,10 @@ test('account page: fee verdicts, negative return, missing report', () => {
   assert.deepEqual(t({ name: 'עו"ש', kind: 'bank', details: null }), []);
 });
 
-test('insights page does not list savings accounts that have no report yet', () => {
-  const ins = buildInsights({
-    month: '2026-11-01', today: '2026-11-16', transactions: [], totals: [],
-    accounts: [{ name: 'פנסיה', kind: 'pension', details: null }],
-  });
-  assert.equal(ins.length, 0);
-});
-
 test('account page: paying more than the fund average (as stated in the report) is flagged', () => {
   const [i] = accountInsights({ name: 'השתלמות הראל', kind: 'study_fund', details: { fee_balance_pct: 0.6, fund_avg_fee_balance_pct: 0.55 } }, '2026-11-16');
   assert.equal(i.level, 'warn');
-  assert.match(i.title, /יותר מהממוצע בקופה/);
+  assert.match(i.title, /מעל הממוצע בקופה/);
   const [ok] = accountInsights({ name: 'x', kind: 'study_fund', details: { fee_balance_pct: 0.5, fund_avg_fee_balance_pct: 0.55 } }, '2026-11-16');
   assert.equal(ok.level, 'good');
 });
