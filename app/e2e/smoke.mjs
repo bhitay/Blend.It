@@ -373,6 +373,12 @@ await step('a credit card is cash flow: not on הון, not in the home screen\'s
       [...document.querySelectorAll('div')].some((d) => d.childElementCount === 0 && d.textContent === 'מקס' && !d.closest('[inert]')),
     );
     if (onWealth) throw new Error('credit card shown on הון');
+    // The bug: התחייבויות showed the hidden card's -574 and "חשבון אחד". With no loan it is empty.
+    const debtsCard = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('div, h1, h2, h3, [role="heading"]')].find((d) => d.childElementCount === 0 && d.textContent === 'התחייבויות' && !d.closest('[inert]'));
+      return el?.parentElement?.textContent ?? null;
+    });
+    if (!debtsCard || !debtsCard.includes('עדיין ריק')) throw new Error(`התחייבויות on הון: ${debtsCard}`);
     // Home: debts are only the mortgage (500,000), the card's 574 isn't added.
     await page.locator('[aria-label="הצגת סכומים"]:not([inert] *):visible').last().click();
     await tap('בית');
