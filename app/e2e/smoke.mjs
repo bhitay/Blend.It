@@ -760,6 +760,21 @@ await step('the assistant: a question, an answer with a "פתח" button that ope
   });
   await page.getByLabel('עוזר AI', { exact: true }).locator('visible=true').last().click();
   await page.getByText('במה אפשר לעזור?').last().waitFor({ timeout: 5000 });
+  // Header: בלנדי to the right of "עוזר אישי - AI".
+  const head = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('div')].find((d) => d.childElementCount === 0 && d.textContent === 'עוזר אישי - AI' && !d.closest('[inert]'));
+    const img = t?.parentElement?.querySelector('img');
+    if (!t || !img) return null;
+    return { textRight: t.getBoundingClientRect().right, imgLeft: img.getBoundingClientRect().left };
+  });
+  if (!head) throw new Error('chat header: no robot icon next to "עוזר אישי - AI"');
+  if (head.imgLeft < head.textRight) throw new Error(`chat header: robot not on the right of the title ${JSON.stringify(head)}`);
+  // The text box is right-to-left even while empty, so the placeholder's "?" ends the sentence (on the left).
+  const box = await page.locator('textarea[aria-label="שאלה לעוזר"]').last().evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { direction: cs.direction, bidi: cs.unicodeBidi, dir: el.getAttribute('dir') };
+  });
+  if (box.direction !== 'rtl' || box.bidi === 'plaintext') throw new Error(`chat input is not RTL: ${JSON.stringify(box)}`);
   await shot('view-chat-empty');
   await tap('איפה מעלים דוח ביטוח?');
   await page.getByText('פתח: ייבוא מהר הביטוח').last().waitFor({ timeout: 5000 });
