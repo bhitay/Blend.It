@@ -160,6 +160,10 @@ export default function ChatScreen() {
               fontFamily: fonts.body,
               fontSize: 16,
               textAlign: 'right',
+              // Hebrew direction even while empty: otherwise the browser lays the placeholder out
+              // left-to-right and its "?" lands on the right, before the sentence.
+              writingDirection: 'rtl',
+              ...(Platform.OS === 'web' ? ({ unicodeBidi: 'isolate' } as object) : null),
             }}
           />
           <Pressable
