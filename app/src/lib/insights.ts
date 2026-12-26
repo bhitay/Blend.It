@@ -23,7 +23,10 @@ export type MonthSummary = {
 export type AccountForInsights = {
   name: string;
   kind: string;
+  /** Current balance: turns a fee gap into shekels a year. */
+  balance?: number | null;
   details: {
+    as_of?: string | null;
     monthly_deposit?: number | null;
     return_ytd_pct?: number | null;
     fee_balance_pct?: number | null;
@@ -196,25 +199,38 @@ export function accountInsights(a: AccountForInsights, today: string): Insight[]
   const mine = [fb != null ? `${fb}% מהצבירה` : null, fd != null && target.deposit != null ? `${fd}% מההפקדה` : null].filter(Boolean).join(', ');
   const highBalance = fb != null && fb > target.balance;
   const highDeposit = fd != null && target.deposit != null && fd > target.deposit;
+  const bal = a.balance ?? 0;
+  const yearlyDeposits = (d.monthly_deposit ?? 0) * 12;
+  // What the gap costs a year, in shekels (only when the balance / deposits are known).
+  const perYear = (cost: number) => (cost >= 50 ? `: כ-${fmt(cost)} בשנה מעל המקובל` : '');
   if (highBalance || highDeposit) {
+    const cost =
+      (highBalance ? (bal * (fb! - target.balance)) / 100 : 0) + (highDeposit ? (yearlyDeposits * (fd! - target.deposit!)) / 100 : 0);
     out.push({
       level: 'warn',
-      title: `דמי ניהול גבוהים: ${a.name}`,
+      title: `דמי ניהול גבוהים${perYear(cost)}`,
       points: [`אצלכם: ${mine}`, target.note],
       action: a.kind === 'insurance' ? 'להשוות מול פוליסה או קרן חדשה' : 'להתקשר לחברה ולבקש הורדה',
     });
   } else if (fb != null && d.fund_avg_fee_balance_pct != null && fb > d.fund_avg_fee_balance_pct) {
+    const cost = (bal * (fb - d.fund_avg_fee_balance_pct)) / 100;
     out.push({
       level: 'warn',
-      title: `מעל הממוצע בקופה: ${a.name}`,
+      title: `מעל הממוצע בקופה${cost >= 50 ? `: כ-${fmt(cost)} בשנה` : ''}`,
       points: [`אצלכם ${fb}%, הממוצע ${d.fund_avg_fee_balance_pct}% (מהצבירה)`],
       action: 'לבקש הורדה, לפחות לממוצע',
     });
   } else if (fb != null) {
     out.push({ level: 'good', title: 'דמי ניהול סבירים', points: [mine] });
   }
+  if (d.as_of) {
+    const age = monthsBetween(d.as_of, today);
+    if (age > 12) out.push({ level: 'info', title: `הדוח מלפני ${age} חודשים`, points: ['הנתונים כאן כנראה לא עדכניים'], action: 'להעלות דוח עדכני' });
+  }
   if (d.return_12m_pct != null && d.return_12m_pct > 0) {
     out.push({ level: 'good', title: `תשואה של ${d.return_12m_pct}% ב-12 חודשים`, points: [] });
+  } else if (d.return_12m_pct == null && d.return_ytd_pct != null && d.return_ytd_pct > 0) {
+    out.push({ level: 'good', title: `תשואה של ${d.return_ytd_pct}% מתחילת השנה`, points: [] });
   }
   if (d.return_12m_pct != null && d.return_12m_pct < 0) {
     out.push({

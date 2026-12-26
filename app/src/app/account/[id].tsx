@@ -6,6 +6,7 @@ import { Alert, Platform, Pressable, View, type ScrollViewInstance } from 'react
 import AppModal from '@/components/AppModal';
 import { InsightList } from '@/components/InsightList';
 import { ReportFigures } from '@/components/ReportFigures';
+import { ReportHighlights } from '@/components/ReportHighlights';
 import AccountAdvice, { accountCanAdvise } from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
 import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
@@ -68,7 +69,10 @@ export default function AccountDetails() {
 
   const imported = account.source === 'import';
   const sign = account.is_liability ? -1 : 1;
-  const insights = accountInsights({ name: account.name, kind: account.kind, details: account.details }, todayISO());
+  const insights = accountInsights({ name: account.name, kind: account.kind, balance: account.balance, details: account.details }, todayISO());
+  const toImprove = insights.filter((i) => i.level !== 'good');
+  const good = insights.filter((i) => i.level === 'good');
+  const highlights = account.kind !== 'real_estate' ? (account.details?.highlights ?? []).filter((h) => h.trim()) : [];
   const editButton = (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
     <PrivacyToggle />
@@ -171,10 +175,15 @@ export default function AccountDetails() {
         </>
       ) : null}
 
-      {insights.length > 0 ? (
+      {insights.length > 0 || highlights.length > 0 ? (
         <>
           <SectionTitle>תובנות</SectionTitle>
-          <InsightList items={insights} grouped={false} />
+          {/* What to improve, then the report's own points, then the one thing that's good. */}
+          <View style={{ gap: 8 }}>
+            {toImprove.length ? <InsightList items={toImprove} grouped={false} /> : null}
+            <ReportHighlights items={highlights} />
+            {good.length ? <InsightList items={good} grouped={false} /> : null}
+          </View>
         </>
       ) : null}
 

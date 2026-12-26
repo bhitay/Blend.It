@@ -317,7 +317,7 @@ await step('accounts', async () => {
 });
 await step('insights by subject: none on הון or תזרים, fund insights inside the account', async () => {
   const before = accounts[0].details;
-  accounts[0].details = { ...before, fee_balance_pct: 0.4 };
+  accounts[0].details = { ...before, fee_balance_pct: 0.4, highlights: ['דמי ניהול שנגבו השנה 2,683 ₪', 'קצבה חודשית צפויה בגיל 67: 8,305 ₪'] };
   // Only the active screen counts: inactive tabs stay mounted but inert.
   const leaked = () =>
     page.evaluate(() =>
@@ -341,7 +341,19 @@ await step('insights by subject: none on הון or תזרים, fund insights ins
     await page.getByText('פנסיה הראל').locator('visible=true').last().click();
     await settle(1200);
     await page.getByText('תובנות', { exact: true }).locator('visible=true').last().waitFor({ timeout: 4000 });
-    await page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+    // Amounts are hidden by default here: show them for these checks, hide them again after.
+    await page.locator('[aria-label="הצגת סכומים"]:not([inert] *):visible').last().click();
+    await settle(400);
+    // 90,000 at 0.4% vs the usual 0.22% = 162 a year.
+    await page.getByText('דמי ניהול גבוהים: כ-₪162 בשנה מעל המקובל', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+    // The report's own points sit with the insights, figures in bold.
+    await page.getByText('מהדוח', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+    const fig = page.getByText('2,683 ₪', { exact: true }).locator('visible=true').last();
+    await fig.waitFor({ timeout: 3000 });
+    const weight = Number(await fig.evaluate((el) => getComputedStyle(el).fontWeight));
+    if (weight < 700) throw new Error(`report figure not bold (${weight})`);
+    await page.locator('[aria-label="הסתרת סכומים"]:not([inert] *):visible').last().click();
+    await settle(400);
     await page.getByText('תשואה של 9.1% ב-12 חודשים', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
     await shot('view-account-insights');
     await page.goBack();

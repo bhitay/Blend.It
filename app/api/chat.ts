@@ -55,7 +55,7 @@ How the app works:
 - Card / bank spending: upload the Excel in תזרים or with +. Recurring income: תזרים → הכנסה קבועה.
 - Insights: monthly income / expense insights (savings rate, category jumps, recurring charges, bank fees) are in תזרים.
   The הון tab shows only the accounts. Savings insights (management fees, returns, study fund liquidity) are inside each account:
-  open it from הון → "תובנות" (what to improve, and one thing that's good). Insurance insights are in ביטוחים.
+  open it from הון → "תובנות": what to improve (with the yearly cost of high fees), the report's own points ("מהדוח"), and one thing that's good. Insurance insights are in ביטוחים.
 - A red number on a bottom tab = updates waiting there, now or within days: bank and card statements on תזרים, refreshing the insurance list from הר הביטוח on ביטוחים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.
 - Reminders: ☰ → תזכורות (screen reminders). At the top, whether to also get them by email (each person for themselves).
   Below, every kind of report and insurance, each with "כל כמה זמן" (monthly / quarterly / yearly / no reminder) and
