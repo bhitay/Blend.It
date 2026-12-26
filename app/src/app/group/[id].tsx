@@ -8,8 +8,7 @@ import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PropertyGroupList } from '@/components/PropertyMortgage';
 import { Button, Card, colors, display, Loading, ErrorText, styles, Text } from '@/components/ui';
 import { GROUPS, institutionLabel, KINDS, type AccountGroup } from '@/lib/accountKinds';
-import { formatDate, formatMoney, todayISO } from '@/lib/format';
-import { accountInsights } from '@/lib/insights';
+import { formatDate, formatMoney } from '@/lib/format';
 import { unlinkedMortgages } from '@/lib/property';
 import { useAccounts } from '@/lib/useAccounts';
 
@@ -22,7 +21,6 @@ export default function GroupScreen() {
   if (!accounts) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
   const items = accounts.filter((a) => KINDS[a.kind].group === id);
   const total = items.reduce((s, a) => s + a.signed_balance, 0);
-  const today = todayISO();
   const unlinked = unlinkedMortgages(accounts);
 
   return (
@@ -43,8 +41,6 @@ export default function GroupScreen() {
         </Card>
 
         {id === 'property' ? <PropertyGroupList accounts={accounts} /> : items.map((a) => {
-          const insights = accountInsights({ name: a.name, kind: a.kind, details: a.details }, today);
-          const warnings = insights.filter((i) => i.level === 'warn').length;
           const line = figuresLine(a.details);
           return (
             <Pressable
@@ -83,11 +79,6 @@ export default function GroupScreen() {
                   <Text style={[styles.muted, { fontSize: 12 }]}>
                     {a.balance_as_of ? `עודכן ${formatDate(a.balance_as_of)}` : 'אין יתרה'}
                   </Text>
-                  {warnings ? (
-                    <Text style={{ color: colors.warning, fontSize: 13, fontWeight: '600' }}>
-                      {warnings === 1 ? 'המלצה אחת' : `${warnings} המלצות`}
-                    </Text>
-                  ) : null}
                 </View>
               </Card>
             </Pressable>

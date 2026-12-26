@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountInsights, buildInsights, previousMonths, savingsInsights, summarizeMonth } from '../src/lib/insights';
+import { accountInsights, buildInsights, previousMonths, summarizeMonth } from '../src/lib/insights';
 import type { CategorizedTransaction, MonthlyCategoryTotal } from '../src/lib/imports';
 
 const row = (month: string, category: string, net: number, is_fixed = false, transactions = 1): MonthlyCategoryTotal => ({
@@ -74,22 +74,13 @@ test('only known fee figures are shown (no "—%")', () => {
   assert.deepEqual(i.points[0], 'אצלכם: 0.4% מהצבירה');
 });
 
-test('savings insights (הון tab): what to improve, per account, no strengths', () => {
-  const ins = savingsInsights(
-    [
-      { id: 'a', name: 'פנסיה – איתי', kind: 'pension', details: { fee_balance_pct: 0.4, fee_deposit_pct: 2 } },
-      { id: 'b', name: 'פנסיה – נועה', kind: 'pension', details: { fee_balance_pct: 0.1, fee_deposit_pct: 1 } },
-      { id: 'c', name: 'השתלמות – איתי', kind: 'study_fund', details: { fee_balance_pct: 0.7, liquidity_date: '2027-03-01' } },
-      { id: 'd', name: 'פנסיה ישנה', kind: 'pension', details: null },
-    ],
-    '2026-11-16',
-  );
-  const titles = ins.map((i) => i.title).join(' | ');
-  assert.match(titles, /דמי ניהול גבוהים: פנסיה – איתי/);
-  assert.doesNotMatch(titles, /פנסיה – נועה|פנסיה ישנה/);
-  assert.match(titles, /דמי ניהול גבוהים: השתלמות – איתי/);
-  assert.match(titles, /נזילה בעוד 4 חודשים/);
-  assert.deepEqual([...new Set(ins.map((i) => i.accountId))], ['a', 'c']);
+test('account page: points to improve first, then exactly one good point', () => {
+  const ins = accountInsights({ name: 'השתלמות', kind: 'study_fund', details: { fee_balance_pct: 0.3, return_12m_pct: 8, liquidity_date: '2027-03-01' } }, '2026-11-16');
+  assert.deepEqual(ins.map((i) => i.level), ['info', 'good']);
+  assert.equal(ins.at(-1)!.title, 'דמי ניהול סבירים');
+  const bad = accountInsights({ name: 'פנסיה', kind: 'pension', details: { fee_balance_pct: 0.4, fee_deposit_pct: 2, return_12m_pct: 5 } }, '2026-11-16');
+  assert.deepEqual(bad.map((i) => i.level), ['warn', 'good']);
+  assert.match(bad[1].title, /תשואה של 5%/);
 });
 
 test('insights: good savings month, no spike without history', () => {
@@ -104,7 +95,7 @@ test('insights: good savings month, no spike without history', () => {
 
 test('account page: fee verdicts, negative return, missing report', () => {
   const t = (a: Parameters<typeof accountInsights>[0]) => accountInsights(a, '2026-11-16').map((i) => `${i.level}:${i.title}`);
-  assert.deepEqual(t({ name: 'השתלמות הראל', kind: 'study_fund', details: { fee_balance_pct: 0.55, return_12m_pct: 9.1 } }), ['good:דמי ניהול סבירים']);
+  assert.deepEqual(t({ name: 'השתלמות הראל', kind: 'study_fund', details: { fee_balance_pct: 0.55, return_12m_pct: 9.1 } }), ['good:דמי ניהול סבירים'], 'one good point only');
   assert.match(t({ name: 'השתלמות הראל', kind: 'study_fund', details: { fee_balance_pct: 0.8 } })[0], /^warn:דמי ניהול גבוהים/);
   assert.match(t({ name: 'פנסיה', kind: 'pension', details: { fee_balance_pct: 0.1, fee_deposit_pct: 2 } })[0], /^warn/);
   assert.ok(t({ name: 'גמל', kind: 'provident', details: { fee_balance_pct: 0.4, return_12m_pct: -3 } }).some((x) => x.startsWith('info:תשואה שלילית')));

@@ -315,32 +315,35 @@ await step('accounts', async () => {
   await settle();
   await page.getByText('פנסיה הראל').locator('visible=true').last().waitFor();
 });
-await step('insights by subject: fund fees on הון, not on תזרים', async () => {
+await step('insights by subject: none on הון or תזרים, fund insights inside the account', async () => {
   const before = accounts[0].details;
   accounts[0].details = { ...before, fee_balance_pct: 0.4 };
+  // Only the active screen counts: inactive tabs stay mounted but inert.
+  const leaked = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('div')]
+        .filter((d) => d.childElementCount === 0 && /דמי ניהול|נזילה|לשיפור|המלצות|תובנות/.test(d.textContent ?? '') && !d.closest('[inert]'))
+        .map((d) => d.textContent),
+    );
   try {
     await tap('תזרים');
     await settle(900);
     await tap('הון');
     await settle(1200);
-    await page.getByText('לשיפור בחסכונות', { exact: true }).locator('visible=true').last().waitFor({ timeout: 5000 });
-    const card = page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last();
-    await card.waitFor({ timeout: 3000 });
-    await shot('view-savings-insights');
+    const onWealth = await leaked();
+    if (onWealth.length) throw new Error(`insights on הון: ${onWealth.join(' / ').slice(0, 200)}`);
     await tap('תזרים');
     await settle(1200);
-    // Inactive tabs stay mounted but inert: only the active screen counts.
-    const leaked = await page.evaluate(() =>
-      [...document.querySelectorAll('div')]
-        .filter((d) => d.childElementCount === 0 && /דמי ניהול|נזילה/.test(d.textContent ?? '') && !d.closest('[inert]'))
-        .map((d) => d.textContent),
-    );
-    if (leaked.length) throw new Error(`fund insights still on תזרים: ${leaked.join(' / ').slice(0, 200)} (${page.url()})`);
+    const onFlow = (await leaked()).filter((t) => /דמי ניהול|נזילה/.test(t ?? ''));
+    if (onFlow.length) throw new Error(`fund insights on תזרים: ${onFlow.join(' / ').slice(0, 200)}`);
     await tap('הון');
     await settle(900);
-    await page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last().click();
-    await settle(1000);
-    if (!page.url().includes('/account/a-pension')) throw new Error(`the card did not open the account (${page.url()})`);
+    await page.getByText('פנסיה הראל').locator('visible=true').last().click();
+    await settle(1200);
+    await page.getByText('תובנות', { exact: true }).locator('visible=true').last().waitFor({ timeout: 4000 });
+    await page.getByText('דמי ניהול גבוהים: פנסיה הראל', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+    await page.getByText('תשואה של 9.1% ב-12 חודשים', { exact: true }).locator('visible=true').last().waitFor({ timeout: 3000 });
+    await shot('view-account-insights');
     await page.goBack();
     await settle(800);
   } finally {

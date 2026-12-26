@@ -173,7 +173,7 @@ export default function AccountDetails() {
 
       {insights.length > 0 ? (
         <>
-          <SectionTitle>המלצות</SectionTitle>
+          <SectionTitle>תובנות</SectionTitle>
           <InsightList items={insights} grouped={false} />
         </>
       ) : null}

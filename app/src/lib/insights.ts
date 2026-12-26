@@ -5,9 +5,8 @@ import type { CategorizedTransaction, MonthlyCategoryTotal } from './imports';
 
 /**
  * One insight, written short: a title with the key number, up to 2 tight points, and one next step.
- * `accountId` (savings insights) lets the screen open that account.
  */
-export type Insight = { level: 'good' | 'warn' | 'info'; title: string; points: string[]; action?: string | null; accountId?: string };
+export type Insight = { level: 'good' | 'warn' | 'info'; title: string; points: string[]; action?: string | null };
 
 export type MonthSummary = {
   month: string;
@@ -22,7 +21,6 @@ export type MonthSummary = {
 };
 
 export type AccountForInsights = {
-  id?: string;
   name: string;
   kind: string;
   details: {
@@ -99,7 +97,7 @@ const fmt = (n: number) => `₪${round(n).toLocaleString('he-IL')}`;
 
 /**
  * Cash-flow insights for one month (the תזרים tab): only about money in and out.
- * Savings / pension / study-fund insights are in savingsInsights (the הון tab).
+ * Savings / pension / study-fund insights are on each account's own page (accountInsights).
  */
 export function buildInsights(input: { month: string; totals: MonthlyCategoryTotal[]; transactions: CategorizedTransaction[] }): Insight[] {
   const { month, totals, transactions } = input;
@@ -173,11 +171,6 @@ export function buildInsights(input: { month: string; totals: MonthlyCategoryTot
   return out;
 }
 
-/** What to improve across the family's savings (the הון tab): fees, negative returns, liquidity. Strengths stay on each account's page. */
-export function savingsInsights(accounts: AccountForInsights[], today: string): Insight[] {
-  return accounts.filter((a) => a.details).flatMap((a) => accountInsights(a, today).filter((i) => i.level !== 'good').map((i) => ({ ...i, accountId: a.id })));
-}
-
 /** Typical ranges in Israel (2025–2026) that are reachable when negotiating with the fund. */
 const FEE_TARGETS: Record<string, { balance: number; deposit: number | null; note: string }> = {
   pension: { balance: 0.22, deposit: 1.5, note: 'מקובל להשיג: עד 0.22% מהצבירה ו-1.5% מההפקדה' },
@@ -220,10 +213,13 @@ export function accountInsights(a: AccountForInsights, today: string): Insight[]
   } else if (fb != null) {
     out.push({ level: 'good', title: 'דמי ניהול סבירים', points: [mine] });
   }
+  if (d.return_12m_pct != null && d.return_12m_pct > 0) {
+    out.push({ level: 'good', title: `תשואה של ${d.return_12m_pct}% ב-12 חודשים`, points: [] });
+  }
   if (d.return_12m_pct != null && d.return_12m_pct < 0) {
     out.push({
       level: 'info',
-      title: `תשואה שלילית ב-12 חודשים: ${d.return_12m_pct}%${a.id ? ` (${a.name})` : ''}`,
+      title: `תשואה שלילית ב-12 חודשים: ${d.return_12m_pct}%`,
       points: ['קורה בירידות בשוק'],
       action: 'לוודא שהמסלול מתאים לגיל, לא לעבור בגלל תקופה אחת',
     });
@@ -233,7 +229,9 @@ export function accountInsights(a: AccountForInsights, today: string): Insight[]
     if (months <= 0) out.push({ level: 'info', title: `${a.name} נזילה`, points: ['אפשר למשוך בפטור ממס, או להמשיך לחסוך (הרווחים נשארים פטורים)'] });
     else if (months <= 6) out.push({ level: 'info', title: `${a.name} נזילה בעוד ${months} חודשים`, points: [`ב-${ddmmyyyy(d.liquidity_date)}`] });
   }
-  return out;
+  // Concise: what to improve, then one thing that's good (the first one found).
+  const good = out.find((i) => i.level === 'good');
+  return [...out.filter((i) => i.level !== 'good'), ...(good ? [good] : [])];
 }
 
 function monthsBetween(fromIso: string, toIso: string): number {
