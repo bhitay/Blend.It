@@ -2,7 +2,6 @@ import { PrivateText } from './PrivateText';
 import { View } from 'react-native';
 import type { Account, AccountDetails } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { Insight } from '@/lib/insights';
 import { Card, colors, Text, styles } from './ui';
 
 const pct = (n: number | null | undefined) => (n == null ? null : `${n}%`);
@@ -70,23 +69,6 @@ export function ReportFigures({ account }: { account: Account }) {
           ))}
         </View>
       ) : null}
-    </Card>
-  );
-}
-
-export function InsightCard({ insight }: { insight: Insight }) {
-  const warn = insight.level === 'warn';
-  const good = insight.level === 'good';
-  return (
-    <Card
-      style={{
-        borderColor: warn ? colors.warnBorder : good ? colors.goodBorder : colors.border,
-        backgroundColor: warn ? colors.warnBg : good ? colors.goodBg : colors.card,
-        gap: 4,
-      }}
-    >
-      <PrivateText style={{ fontWeight: '700', color: warn ? colors.warning : good ? colors.positive : colors.text }}>{insight.title}</PrivateText>
-      <PrivateText style={[styles.muted, { fontSize: 14 }]}>{insight.body}</PrivateText>
     </Card>
   );
 }

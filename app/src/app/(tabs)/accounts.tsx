@@ -12,6 +12,7 @@ import { DueDot, dueLine, DueReportsCard, DUE_COLORS } from '@/components/DueRep
 import { tabOfKind } from '@/lib/reportDue';
 import { OwnerBadge, OwnerStripe } from '@/components/Owner';
 import { PrivateText } from '@/components/PrivateText';
+import { SavingsInsights } from '@/components/SavingsInsights';
 import { colors, display, isDark, Loading, ErrorText, styles, Text } from '@/components/ui';
 import { institutionLabel, KINDS, type AccountKind } from '@/lib/accountKinds';
 import { setHiddenKinds, type Account, type Member } from '@/lib/api';
@@ -70,6 +71,7 @@ export default function Accounts() {
       >
         <ErrorText>{saveError}</ErrorText>
         <DueReportsCard accounts={accounts.filter((a) => tabOfKind(a.kind) === 'accounts')} compact />
+        <SavingsInsights accounts={accounts} />
         {groups.map((g) => (
           <GroupCard key={g.id} group={g} accounts={accounts} unlinked={unlinked} members={members} onAdd={setAdding} />
         ))}

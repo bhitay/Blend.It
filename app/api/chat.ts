@@ -53,6 +53,9 @@ How the app works:
   Each heading in the הון tab also has an upload button. To update one account, open it and use the ⋯ menu.
 - Insurance report: export the Excel from the הר הביטוח site, then ביטוחים → ייבוא מהר הביטוח (screen insurance_import).
 - Card / bank spending: upload the Excel in תזרים or with +. Recurring income: תזרים → הכנסה קבועה.
+- Insights: monthly income / expense insights (savings rate, category jumps, recurring charges, bank fees) are in תזרים.
+  What to improve in savings (management fees, negative returns, study fund liquidity) is at the top of הון, each opening its account;
+  each account's page also has its own recommendations. Insurance insights (doubles, premium rises, renewals) are in ביטוחים.
 - A red number on a bottom tab = updates waiting there, now or within days: bank and card statements on תזרים, refreshing the insurance list from הר הביטוח on ביטוחים, everything else on הון. The yellow / red card at the top of that tab (and of the home screen) lists them, each with an upload button.
 - Reminders: ☰ → תזכורות (screen reminders). At the top, whether to also get them by email (each person for themselves).
   Below, every kind of report and insurance, each with "כל כמה זמן" (monthly / quarterly / yearly / no reminder) and

@@ -3,13 +3,15 @@
 // Used for the AI insights on a file and for the family's monthly insights.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { PrivateText } from './PrivateText';
 import { colors, Text } from './ui';
 
 export { toPoints } from '@/lib/quickInsights';
 
 export type InsightItem = { level: 'warn' | 'good' | 'info'; title: string; points: string[]; action?: string | null };
+
+type ListProps = { items: InsightItem[]; onPress?: (item: InsightItem) => void; grouped?: boolean };
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -45,7 +47,17 @@ export function InsightCounts({ items }: { items: InsightItem[] }) {
   );
 }
 
-export function InsightList({ items }: { items: InsightItem[] }) {
+export function InsightList({ items, onPress, grouped = true }: ListProps) {
+  if (!grouped) {
+    return (
+      <View style={{ gap: 8 }}>
+        {ORDER.flatMap((level) => items.filter((i) => i.level === level)).map((item, k) => {
+          const st = groupStyle(item.level);
+          return <InsightCard key={item.title + k} item={item} color={st.color} tint={st.tint} onPress={onPress} />;
+        })}
+      </View>
+    );
+  }
   return (
     <View style={{ gap: 18 }}>
       {ORDER.map((level) => {
@@ -60,7 +72,7 @@ export function InsightList({ items }: { items: InsightItem[] }) {
               <Text style={{ fontSize: 13, color: colors.muted }}>{`(${group.length})`}</Text>
             </View>
             {group.map((item, k) => (
-              <InsightCard key={item.title + k} item={item} color={st.color} tint={st.tint} />
+              <InsightCard key={item.title + k} item={item} color={st.color} tint={st.tint} onPress={onPress} />
             ))}
           </View>
         );
@@ -69,11 +81,13 @@ export function InsightList({ items }: { items: InsightItem[] }) {
   );
 }
 
-function InsightCard({ item, color, tint }: { item: InsightItem; color: string; tint: string }) {
+function InsightCard({ item, color, tint, onPress }: { item: InsightItem; color: string; tint: string; onPress?: (item: InsightItem) => void }) {
   // Accent bar on the start (right) edge; RN-web doesn't flip logical insets.
   const edge = Platform.OS === 'web' ? { right: 0 } : { start: 0 };
+  const Box = onPress ? Pressable : View;
   return (
-    <View
+    <Box
+      {...(onPress ? { accessibilityRole: 'button' as const, onPress: () => onPress(item) } : {})}
       style={{
         backgroundColor: colors.card,
         borderRadius: 14,
@@ -100,6 +114,11 @@ function InsightCard({ item, color, tint }: { item: InsightItem; color: string; 
           <PrivateText style={{ flex: 1, fontSize: 13, fontWeight: '700', color }}>{item.action}</PrivateText>
         </View>
       ) : null}
-    </View>
+      {onPress ? (
+        <View style={{ position: 'absolute', top: 12, ...(Platform.OS === 'web' ? { left: 12 } : { end: 12 }) }}>
+          <Ionicons name="chevron-back" size={16} color={colors.muted} />
+        </View>
+      ) : null}
+    </Box>
   );
 }

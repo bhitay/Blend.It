@@ -153,7 +153,7 @@ export const adviceSchema = {
   type: 'object',
   properties: {
     title: { type: 'string', description: 'what the file is, 2–5 Hebrew words, e.g. "קרן פנסיה – דוח שנתי" (no names or identifying numbers)' },
-    summary: { type: 'string', description: 'the bottom line in ONE short Hebrew sentence, at most 18 words' },
+    summary: { type: 'string', description: 'the bottom line in ONE short Hebrew sentence, at most 12 words' },
     figures: {
       type: 'array',
       description: 'up to 6 key figures from the file; short label (2–4 words) and a short value, e.g. "דמי ניהול מצבירה" → "0.22%"',
@@ -166,18 +166,18 @@ export const adviceSchema = {
     },
     findings: {
       type: 'array',
-      description: '4 to 8 findings, most important first, each about one topic. Include what is good, not only what to improve.',
+      description: '3 to 6 findings, most important first, each about one topic. Include what is good, not only what to improve. Skip anything minor.',
       items: {
         type: 'object',
         properties: {
           level: { type: 'string', enum: ['warn', 'good', 'info'], description: 'warn = worth improving, good = a strength, info = good to know' },
-          title: { type: 'string', description: 'headline, 2–6 Hebrew words' },
+          title: { type: 'string', description: 'headline, 2–6 Hebrew words, with the key number when there is one (e.g. "דמי ניהול 0.5% מהצבירה")' },
           points: {
             type: 'array',
-            description: '1 to 3 short bullet points, each at most 14 words, with the numbers that matter. No full paragraphs.',
+            description: '1 or 2 bullet points, each at most 10 words: facts and numbers only, no filler, no repeating the title.',
             items: { type: 'string' },
           },
-          action: { type: 'string', description: 'for warn: the next step in at most 12 words, starting with a verb. Empty string otherwise.' },
+          action: { type: 'string', description: 'for warn: the next step in at most 8 words, starting with a verb. Empty string otherwise.' },
         },
         required: ['level', 'title', 'points', 'action'],
         additionalProperties: false,

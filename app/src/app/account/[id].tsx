@@ -4,7 +4,8 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View, type ScrollViewInstance } from 'react-native';
 import AppModal from '@/components/AppModal';
-import { InsightCard, ReportFigures } from '@/components/ReportFigures';
+import { InsightList } from '@/components/InsightList';
+import { ReportFigures } from '@/components/ReportFigures';
 import AccountAdvice, { accountCanAdvise } from '@/components/AccountAdvice';
 import { PropertyCard } from '@/components/PropertyCards';
 import { DueDot, dueLine, DUE_COLORS } from '@/components/DueReports';
@@ -173,9 +174,7 @@ export default function AccountDetails() {
       {insights.length > 0 ? (
         <>
           <SectionTitle>המלצות</SectionTitle>
-          {insights.map((i) => (
-            <InsightCard key={i.title} insight={i} />
-          ))}
+          <InsightList items={insights} grouped={false} />
         </>
       ) : null}
 
