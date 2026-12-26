@@ -21,7 +21,7 @@ export function figuresLine(d: AccountDetails | null): string | null {
   return parts.length ? parts.join(', ') : null;
 }
 
-/** Every figure from the account's latest report. */
+/** Every figure from the account's latest report. Its free-text points are shown with the insights (ReportHighlights). */
 export function ReportFigures({ account }: { account: Account }) {
   const d = account.details;
   if (!d) return null;
@@ -60,15 +60,6 @@ export function ReportFigures({ account }: { account: Account }) {
           </Text>
         </View>
       ))}
-      {(d.highlights ?? []).length ? (
-        <View style={{ paddingVertical: 10, borderTopWidth: visible.length ? 1 : 0, borderTopColor: colors.border, gap: 4 }}>
-          {d.highlights!.map((h) => (
-            <PrivateText key={h} style={[styles.muted, { fontSize: 13 }]}>
-              {`• ${h}`}
-            </PrivateText>
-          ))}
-        </View>
-      ) : null}
     </Card>
   );
 }

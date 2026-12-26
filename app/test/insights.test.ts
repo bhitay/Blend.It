@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { highlightIcon, splitFigures } from '../src/lib/highlights';
 import { accountInsights, buildInsights, previousMonths, summarizeMonth } from '../src/lib/insights';
 import type { CategorizedTransaction, MonthlyCategoryTotal } from '../src/lib/imports';
 
@@ -109,4 +110,39 @@ test('account page: paying more than the fund average (as stated in the report) 
   assert.match(i.title, /מעל הממוצע בקופה/);
   const [ok] = accountInsights({ name: 'x', kind: 'study_fund', details: { fee_balance_pct: 0.5, fund_avg_fee_balance_pct: 0.55 } }, '2026-11-16');
   assert.equal(ok.level, 'good');
+});
+
+test('account page: a fee gap is shown in shekels a year', () => {
+  // 100,000 at 0.5% vs 0.22% = 280; 1,500 a month at 6% vs 1.5% = 810.
+  const [i] = accountInsights({ name: 'פנסיה', kind: 'pension', balance: 100000, details: { fee_balance_pct: 0.5, fee_deposit_pct: 6, monthly_deposit: 1500 } }, '2026-11-16');
+  assert.equal(i.title, `דמי ניהול גבוהים: כ-₪${(1090).toLocaleString('he-IL')} בשנה מעל המקובל`);
+  const [avg] = accountInsights({ name: 'x', kind: 'study_fund', balance: 200000, details: { fee_balance_pct: 0.58, fund_avg_fee_balance_pct: 0.5 } }, '2026-11-16');
+  assert.equal(avg.title, 'מעל הממוצע בקופה: כ-₪160 בשנה');
+  const [noBal] = accountInsights({ name: 'x', kind: 'pension', details: { fee_balance_pct: 0.5 } }, '2026-11-16');
+  assert.equal(noBal.title, 'דמי ניהול גבוהים');
+});
+
+test('account page: an old report and a return since January', () => {
+  const t = accountInsights({ name: 'x', kind: 'study_fund', details: { as_of: '2025-06-30', fee_balance_pct: 0.3, return_ytd_pct: 4 } }, '2026-11-16');
+  assert.ok(t.some((i) => i.level === 'info' && i.title === 'הדוח מלפני 17 חודשים' && i.action === 'להעלות דוח עדכני'));
+  assert.equal(t.filter((i) => i.level === 'good').length, 1);
+  const fresh = accountInsights({ name: 'x', kind: 'study_fund', details: { as_of: '2026-09-30', fee_balance_pct: 0.7, return_ytd_pct: 4 } }, '2026-11-16');
+  assert.ok(!fresh.some((i) => /הדוח מלפני/.test(i.title)));
+  assert.equal(fresh.at(-1)!.title, 'תשואה של 4% מתחילת השנה');
+});
+
+test('report points: figures in bold, an icon by subject', () => {
+  assert.deepEqual(splitFigures('דמי ניהול שנגבו השנה 2,683 ₪'), [
+    { text: 'דמי ניהול שנגבו השנה ', figure: false },
+    { text: '2,683 ₪', figure: true },
+  ]);
+  assert.deepEqual(
+    splitFigures('דמי ניהול מהפקדה 6.00% לעומת ממוצע 1.51%').filter((p) => p.figure).map((p) => p.text),
+    ['6.00%', '1.51%'],
+  );
+  assert.deepEqual(splitFigures('קצבה צפויה בגיל 67').filter((p) => p.figure), []);
+  assert.equal(highlightIcon('דמי ניהול שנגבו השנה 2,683 ₪'), 'cash-outline');
+  assert.equal(highlightIcon('עלות ביטוח נכות השנה 636 ₪'), 'shield-checkmark-outline');
+  assert.equal(highlightIcon('קצבה חודשית צפויה בגיל 67: 8,305 ₪'), 'calendar-outline');
+  assert.equal(highlightIcon('משהו אחר'), 'document-text-outline');
 });
