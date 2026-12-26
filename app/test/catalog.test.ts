@@ -11,7 +11,7 @@ test('every heading shows even with no accounts; "other" only when used', () => 
   const kinds = groups.flatMap((g) => g.kinds.map((k) => k.kind));
   assert.ok(kinds.includes('provident') && kinds.includes('investment_provident') && kinds.includes('crypto'));
   assert.ok(!kinds.includes('other'));
-  assert.deepEqual(groups.map((g) => g.id), ['cash', 'pension', 'study', 'provident', 'investments', 'property', 'debts']);
+  assert.deepEqual(groups.map((g) => g.id), ['cash', 'pension', 'study', 'provident', 'investments', 'property', 'debts', 'cards']);
   assert.deepEqual(hidden, []);
   const withOther = buildCatalog([a('x', 'other')], members, []);
   assert.ok(withOther.groups.flatMap((g) => g.kinds.map((k) => k.kind)).includes('other'));

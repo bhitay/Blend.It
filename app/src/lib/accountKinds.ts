@@ -17,7 +17,7 @@ export type AccountKind =
   | 'loan'
   | 'other';
 
-export type AccountGroup = 'cash' | 'pension' | 'study' | 'provident' | 'investments' | 'property' | 'debts';
+export type AccountGroup = 'cash' | 'pension' | 'study' | 'provident' | 'investments' | 'property' | 'debts' | 'cards';
 
 type KindInfo = {
   label: string;
@@ -48,7 +48,7 @@ export const KINDS: Record<AccountKind, KindInfo> = {
   crypto: { label: 'קריפטו', heading: 'קריפטו', group: 'investments', liability: false, hint: 'השווי מופיע באפליקציה של הבורסה או הארנק' },
   real_estate: { label: 'נדל"ן', heading: 'דירות', group: 'property', liability: false, hint: 'מזינים שווי מוערך, כתובת ושכירות' },
   mortgage: { label: 'משכנתא', heading: 'משכנתאות', group: 'property', liability: true, report: true, hint: 'דוח יתרות מאתר הבנק' },
-  credit_card: { label: 'כרטיס אשראי', heading: 'כרטיסי אשראי', group: 'debts', liability: true, report: true, hint: 'קובץ Excel של החיובים מאתר חברת האשראי' },
+  credit_card: { label: 'כרטיס אשראי', heading: 'כרטיסי אשראי', group: 'cards', liability: true, report: true, hint: 'קובץ Excel של החיובים מאתר חברת האשראי' },
   loan: { label: 'הלוואה', heading: 'הלוואות', group: 'debts', liability: true, report: true, hint: 'דוח יתרות מאתר הבנק' },
   other: { label: 'אחר', heading: 'אחר', group: 'cash', liability: false, hint: '' },
 };
@@ -82,7 +82,17 @@ export const GROUPS: { id: AccountGroup; label: string }[] = [
   { id: 'investments', label: 'השקעות' },
   { id: 'property', label: 'נדל"ן ומשכנתאות' },
   { id: 'debts', label: 'התחייבויות' },
+  { id: 'cards', label: 'כרטיסי אשראי' },
 ];
+
+/**
+ * A credit card's balance is this month's charges: they are paid from the current account and
+ * belong to the cash flow (תזרים), not to what the family owns or owes. So cards count in neither
+ * the net worth nor התחייבויות (only loans and mortgages do).
+ */
+export function inNetWorth(a: { kind: AccountKind }): boolean {
+  return KINDS[a.kind].group !== 'cards';
+}
 
 /** Kinds that hold long-term savings (fees, returns, deposits). */
 export const SAVINGS_KINDS: AccountKind[] = [

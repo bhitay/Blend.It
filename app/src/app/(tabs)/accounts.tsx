@@ -24,6 +24,7 @@ import { useHousehold } from '@/lib/session';
 import { useAccounts } from '@/lib/useAccounts';
 
 /** Shown in תזרים instead. */
+// Group totals and counts use only these, so a hidden card can't add to התחייבויות.
 const FLOW_KINDS: AccountKind[] = ['credit_card'];
 
 export default function Accounts() {
@@ -39,8 +40,9 @@ export default function Accounts() {
   // A mortgage linked to a property is shown inside that property, like on the home screen.
   const nested = new Set(accounts.filter((a) => a.kind === 'mortgage' && propertyOfMortgage(accounts, a.id)).map((a) => a.id));
   // Credit cards are money that moves each month: they're in תזרים, not here.
+  const shownAccounts = accounts.filter((a) => !FLOW_KINDS.includes(a.kind));
   const { groups, hidden: hiddenAll } = buildCatalog(
-    accounts.filter((a) => !FLOW_KINDS.includes(a.kind)),
+    shownAccounts,
     members,
     [...hiddenKinds, ...FLOW_KINDS],
     nested,
@@ -71,7 +73,7 @@ export default function Accounts() {
         <ErrorText>{saveError}</ErrorText>
         <DueReportsCard accounts={accounts.filter((a) => tabOfKind(a.kind) === 'accounts')} compact />
         {groups.map((g) => (
-          <GroupCard key={g.id} group={g} accounts={accounts} unlinked={unlinked} members={members} onAdd={setAdding} />
+          <GroupCard key={g.id} group={g} accounts={shownAccounts} unlinked={unlinked} members={members} onAdd={setAdding} />
         ))}
 
         {hidden.length > 0 ? (

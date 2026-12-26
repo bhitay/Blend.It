@@ -160,7 +160,8 @@ export function accountFacts(accounts: AccountRow[], members: MemberLite[]) {
       product: d.product_name ?? null,
       owner: ownerOf(a.owner_user_id, members),
       balance: a.balance == null ? null : Math.round(a.balance),
-      is_debt: a.is_liability || null,
+      // A credit card's balance is this month's charges (cash flow), not a debt.
+      is_debt: (a.is_liability && a.kind !== 'credit_card') || null,
       balance_date: a.balance_as_of,
       monthly_deposit: d.monthly_deposit ?? null,
       monthly_payment: d.monthly_payment ?? null,

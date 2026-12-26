@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assetAllocation, assetsByOwner, changesBetween, equityProgress, inkOn, netWorthByMonth, recentActivity } from '../src/lib/dashboard';
-import type { AccountKind } from '../src/lib/accountKinds';
+import { inNetWorth, KINDS, type AccountKind } from '../src/lib/accountKinds';
 
 const acc = (id: string, kind: AccountKind, signed: number, opts: Partial<{ owner: string | null; liability: boolean; asOf: string }> = {}) => ({
   id,
@@ -138,4 +138,18 @@ test('changes between two month ends: per account, biggest first; debt paid down
     ['bank', -2000, -20, false],
     ['new', 500, null, true],
   ]);
+});
+
+test('a credit card is cash flow: not in התחייבויות, the net worth trend or its changes', () => {
+  const accounts = [acc('bank', 'bank', 12000), acc('card', 'credit_card', -574, { liability: true }), acc('loan', 'loan', -20000, { liability: true })];
+  assert.equal(KINDS.credit_card.group, 'cards');
+  assert.equal(KINDS.loan.group, 'debts');
+  assert.deepEqual(accounts.filter(inNetWorth).map((a) => a.id), ['bank', 'loan']);
+  const snaps = [
+    { account_id: 'bank', as_of: '2026-11-02', balance: 12000 },
+    { account_id: 'card', as_of: '2026-11-10', balance: 574 },
+    { account_id: 'loan', as_of: '2026-11-01', balance: 20000 },
+  ];
+  assert.deepEqual(netWorthByMonth(accounts, snaps, '2026-11-30', 1).map((p) => p.value), [12000 - 20000]);
+  assert.ok(!changesBetween(accounts, snaps, '2026-10-31', '2026-11-30').some((c) => c.id === 'card'));
 });
